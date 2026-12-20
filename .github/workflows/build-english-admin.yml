@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Configure Git for SHA-256 repositories
-        run: git config --global init.defaultObjectFormat sha256
+        run: git config --global init.defaultObjectFormat sha1
 
       - name: Checkout
         uses: actions/checkout@v4
