@@ -510,7 +510,8 @@ ws_close_intermediate = """\tserverSock.addEventListener('close', () => {
 \t\t\t}
 \t\t});
 \t});"""
-if ws_close_new not in source:
+ws_close_kv_marker = "const diagnosticRecord = { ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };"
+if ws_close_new not in source and ws_close_kv_marker not in source:
     if ws_close_intermediate in source:
         source = source.replace(ws_close_intermediate, ws_close_new, 1)
     elif ws_close_old in source:
