@@ -471,7 +471,10 @@ ws_progress_block = """\tconst WS诊断快照阈值 = 512 * 1024;
 \t\tctx.waitUntil(env.KV.put(key, JSON.stringify(diagnosticRecord), { expirationTtl: 600 }).catch(error => console.log('[WS诊断KV] ' + (error?.message || error))));
 \t};"""
 if ws_progress_marker not in source:
-    source = source.replace(ws_enqueue_new, ws_enqueue_new + "\n\n" + ws_progress_block, 1)
+    ws_enqueue_function = "\tconst 入队WS显式传输 = (data) => {"
+    if ws_enqueue_function not in source:
+        raise SystemExit("Cannot locate WebSocket enqueue function for snapshot helper")
+    source = source.replace(ws_enqueue_function, ws_progress_block + "\n\n" + ws_enqueue_function, 1)
 
 ws_progress_call = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);"""
 ws_progress_call_new = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
