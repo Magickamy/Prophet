@@ -12,7 +12,7 @@ assert source.count(guarded_other) == 5, "All five gRPC/WebSocket interceptors m
 assert unguarded_ehttp not in source, "Found unguarded EHTTP speed-test interception"
 assert unguarded_other not in source, "Found unguarded gRPC/WebSocket speed-test interception"
 queue_start = source.index("function 创建上行写入队列")
-queue_end = source.find("\\nfunction ", queue_start + 10)
+queue_end = source.find("\nfunction ", queue_start + 10)
 queue_source = source[queue_start:queue_end if queue_end >= 0 else None]
 assert "const 上行合包目标字节 = 64 * 1024" in source, "Upload batch target must remain 64 KiB"
 assert "}, 4);" in queue_source, "Upload queue must use the 4 ms coalescing window"
