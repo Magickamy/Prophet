@@ -35,6 +35,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 dd if=/dev/zero of=/tmp/prophet-upload.bin bs=1M count=2 status=none
+dd if=/dev/zero of=/tmp/prophet-probe-upload.bin bs=256K count=1 status=none
 cat > /tmp/prophet-xray.json <<JSON
 {"log":{"loglevel":"info"},"inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":false}}],"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"$HOST","port":443,"users":[{"id":"$UUID","encryption":"none"}]}]},"streamSettings":{"network":"ws","security":"tls","tlsSettings":{"serverName":"$HOST","alpn":["http/1.1"]},"wsSettings":{"path":"/members/=","headers":{"Host":"$HOST"}}}}]}
 JSON
@@ -94,8 +95,10 @@ record_probe() {
 
 record_measurement() {
   local route="$1" direction="$2" url="$3" file="$4"
-  local args=() result rc code sec bytes detail status
+  local args=() result rc code sec bytes detail status target
   [[ "$route" == proxy ]] && args=(--proxy "socks5h://$SOCKS")
+  target="${url#https://}"
+  target="${target%%/*}"
   if [[ "$direction" == download ]]; then
     result=$(curl -sS --http1.1 --connect-timeout 5 --max-time "$TIMEOUT" \
       "${args[@]}" -o /dev/null -w '%{http_code} %{time_total} %{size_download}' \
@@ -111,10 +114,10 @@ record_measurement() {
   status="error"
   if [[ "$rc" -eq 0 && "$code" =~ ^2[0-9][0-9]$ && "${sec:-0}" != "0" ]]; then status="ok"; fi
   jq -cn --arg ts "$(date -u +%FT%TZ)" --arg sha "${GITHUB_SHA:-local}" \
-    --arg route "$route" --arg direction "$direction" --arg status "$status" \
+    --arg route "$route" --arg target "$target" --arg direction "$direction" --arg status "$status" \
     --arg code "${code:-000}" --arg sec "${sec:-}" --arg bytes "${bytes:-}" \
     --arg rc "$rc" --arg reason "$detail" \
-    '{timestamp:$ts,commit:$sha,route:$route,kind:"throughput",direction:$direction,status:$status,
+    '{timestamp:$ts,commit:$sha,route:$route,kind:"throughput",target:$target,direction:$direction,status:$status,
       http_code:(if ($code|test("^[0-9]{3}$")) then ($code|tonumber) else null end),
       seconds:(if $sec=="" then null else ($sec|tonumber) end),
       bytes:(if $bytes=="" then null else ($bytes|tonumber) end),
@@ -139,6 +142,14 @@ for round in $(seq 1 "$ROUNDS"); do
   record_measurement direct upload "https://speed.cloudflare.com/__up" /tmp/prophet-upload.bin
   record_measurement proxy download "https://speed.cloudflare.com/__down?bytes=$BYTES" ""
   record_measurement proxy upload "https://speed.cloudflare.com/__up" /tmp/prophet-upload.bin
+
+  # Cross-check actual payload transfer against an independent origin.
+  record_measurement direct download "https://www.google.com/" ""
+  record_measurement proxy download "https://www.google.com/" ""
+  record_measurement direct download "https://httpbin.org/bytes/262144" ""
+  record_measurement proxy download "https://httpbin.org/bytes/262144" ""
+  record_measurement direct upload "https://httpbin.org/post" /tmp/prophet-probe-upload.bin
+  record_measurement proxy upload "https://httpbin.org/post" /tmp/prophet-probe-upload.bin
 done
 
 echo "Diagnostic benchmark completed; probe and transfer failures remain in JSONL." | tee -a "$LOG"
