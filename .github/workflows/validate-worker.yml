@@ -12,6 +12,7 @@ on:
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/test-speed-test-routing.py"
+      - "EDT/scripts/patch-admin-proxy.py"
       - ".github/workflows/validate-worker.yml"
   pull_request:
     branches:
@@ -21,6 +22,7 @@ on:
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/patch-websocket-transport.py"
+      - "EDT/scripts/patch-admin-proxy.py"
       - ".github/workflows/validate-worker.yml"
   workflow_dispatch:
 
@@ -55,6 +57,10 @@ jobs:
           python3 EDT/scripts/patch-websocket-transport.py
           git diff -- _worker.js > /tmp/worker-after.patch
           diff -u /tmp/worker-before.patch /tmp/worker-after.patch
+      - name: Apply admin static asset proxy patch
+        run: python3 EDT/scripts/patch-admin-proxy.py
+      - name: Verify admin proxy patch idempotency
+        run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Run speed-test routing regression check
         run: python3 EDT/scripts/test-speed-test-routing.py
       - name: Check Worker syntax
