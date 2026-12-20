@@ -1,0 +1,56 @@
+name: Apply WebSocket backpressure fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/websocket-backpressure
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Patch Worker and validate syntax
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const file = '_worker.js';
+          let source = fs.readFileSync(file, 'utf8');
+          const old = `async function WebSocket发送并等待(webSocket, payload) {
+          \tconst sendResult = webSocket.send(payload);
+          \tif (sendResult && typeof sendResult.then === 'function') await sendResult;
+          }`;
+          const replacement = `const WS_OUTGOING_HIGH_WATER_BYTES = 8 * 1024 * 1024;
+          const WS_OUTGOING_POLL_INTERVAL_MS = 1;
+
+          async function WebSocket发送并等待(webSocket, payload) {
+          \t// Bound Cloudflare's outgoing WebSocket queue when the receiver is slow.
+          \twhile (
+          \t\twebSocket?.readyState === WebSocket.OPEN &&
+          \t\ttypeof webSocket.bufferedAmount === 'number' &&
+          \t\twebSocket.bufferedAmount > WS_OUTGOING_HIGH_WATER_BYTES
+          \t) {
+          \t\tawait new Promise(resolve => setTimeout(resolve, WS_OUTGOING_POLL_INTERVAL_MS));
+          \t}
+          \tif (!webSocket || webSocket.readyState !== WebSocket.OPEN) throw new Error('WebSocket is not open');
+          \tconst sendResult = webSocket.send(payload);
+          \tif (sendResult && typeof sendResult.then === 'function') await sendResult;
+          }`;
+          const count = source.split(old).length - 1;
+          if (count !== 1) throw new Error(`Expected one send helper, found ${count}`);
+          source = source.replace(old, replacement);
+          fs.writeFileSync(file, source);
+          NODE
+          node --check _worker.js
+      - name: Commit fix and remove temporary workflow
+        run: |
+          rm .github/workflows/apply-ws-backpressure.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js .github/workflows/apply-ws-backpressure.yml
+          git commit -m "Add WebSocket download backpressure"
+          git push origin HEAD:fix/websocket-backpressure
