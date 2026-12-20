@@ -79,39 +79,45 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          {
-            printf '%s\n' "Cloudflare Pages production Worker release." ""
-            printf '%s\n' "- Worker version: $VERSION"
-            printf '%s\n' "- Source commit: $SOURCE_SHA"
-            printf '%s\n' "- Deployment target: Pages project dark, production branch main"
-            printf '%s\n' "- Transport: VLESS + WebSocket + TLS; WebSocket path: /members/="
-            printf '%s\n' "- Deployment archive contains the exact validated _worker.js."
-          } > /tmp/release-notes.md
+          RELEASE_SOURCE_SHA="$SOURCE_SHA"
+          REUSED="false"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; verifying it matches this source."
+            echo "Release $TAG already exists; verifying its Worker payload."
             TAG_SHA="$(git rev-parse "$TAG^{commit}")"
-            test "$TAG_SHA" = "$SOURCE_SHA" || {
-              echo "Existing release tag points to a different source commit; refusing deployment." >&2
-              exit 1
-            }
+            git show "$TAG:_worker.js" | cmp - _worker.js
+            git show "$TAG:logs/worker-source.gz.b64" | cmp - logs/worker-source.gz.b64
+            RELEASE_SOURCE_SHA="$TAG_SHA"
+
             mkdir -p /tmp/existing-release
             gh release download "$TAG" --pattern cloudflare-pages-worker.tar.gz --dir /tmp/existing-release
             mkdir -p /tmp/existing-release/unpacked
             tar -xzf /tmp/existing-release/cloudflare-pages-worker.tar.gz -C /tmp/existing-release/unpacked
             cmp _worker.js /tmp/existing-release/unpacked/_worker.js
-            gh release edit "$TAG" --title "Cloudflare Production $VERSION" --notes-file /tmp/release-notes.md
-            echo "reused=true" >> "$GITHUB_OUTPUT"
-          else
-            gh release create "$TAG" \
-              release-assets/cloudflare-pages-worker.tar.gz \
-              release-assets/_worker.js \
-              release-assets/worker-source.gz.b64 \
-              --title "Cloudflare Production $VERSION" \
-              --target "$SOURCE_SHA" \
-              --notes-file /tmp/release-notes.md
-            echo "reused=false" >> "$GITHUB_OUTPUT"
+            REUSED="true"
           fi
+
+          {
+            printf '%s\n' "Cloudflare Pages production Worker release." ""
+            printf '%s\n' "- Worker version: $VERSION"
+            printf '%s\n' "- Source commit: $RELEASE_SOURCE_SHA"
+            printf '%s\n' "- Deployment target: Pages project dark, production branch main"
+            printf '%s\n' "- Transport: VLESS + WebSocket + TLS; WebSocket path: /members/="
+            printf '%s\n' "- Deployment archive contains the exact validated _worker.js."
+          } > /tmp/release-notes.md
+
+          if [[ "$REUSED" == "true" ]]; then
+            gh release edit "$TAG" --title "Cloudflare Production $VERSION" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG" \\
+              release-assets/cloudflare-pages-worker.tar.gz \\
+              release-assets/_worker.js \\
+              release-assets/worker-source.gz.b64 \\
+              --title "Cloudflare Production $VERSION" \\
+              --target "$SOURCE_SHA" \\
+              --notes-file /tmp/release-notes.md
+          fi
+          echo "reused=$REUSED" >> "$GITHUB_OUTPUT"
 
       - name: Download the published deployment artifact
         if: inputs.deploy
