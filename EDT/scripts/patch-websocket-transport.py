@@ -122,5 +122,21 @@ if enqueue_old in source:
 elif enqueue_new not in source:
     raise SystemExit("Cannot locate upload queue enqueue tail")
 
+speed_http_first_old = "if (isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null)"
+speed_http_first_new = "if (首包.port === 80 && isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null)"
+speed_http_old = "if (isSpeedTestSite(hostname) && 反代上下文.代理类型 === null)"
+speed_http_new = "if (port === 80 && isSpeedTestSite(hostname) && 反代上下文.代理类型 === null)"
+if speed_http_first_old in source:
+    source = source.replace(speed_http_first_old, speed_http_first_new, 1)
+elif speed_http_first_new not in source:
+    raise SystemExit("Cannot locate EHTTP speed-test interception")
+speed_http_count = source.count(speed_http_old)
+if speed_http_count:
+    if speed_http_count != 5:
+        raise SystemExit(f"Unexpected speed-test interception count: {speed_http_count}")
+    source = source.replace(speed_http_old, speed_http_new)
+elif source.count(speed_http_new) != 5:
+    raise SystemExit("Cannot verify WebSocket/gRPC speed-test interception guards")
+
 path.write_text(source, encoding="utf-8")
-print("WebSocket transport and 1 ms upload coalescing patches applied.")
+print("WebSocket transport, 1 ms upload coalescing, and HTTP-only speed-test patches applied.")
