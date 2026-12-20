@@ -38,6 +38,7 @@ export default {
 		const host = hosts[0];
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
+		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;
 		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
