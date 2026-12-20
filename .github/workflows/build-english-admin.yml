@@ -1,0 +1,59 @@
+name: Build English EDT Admin UI
+
+on:
+  push:
+    branches:
+      - i18n/english-admin-ui
+    paths:
+      - "EDT/admin/index.html"
+      - "EDT/admin/language-en.json"
+      - "EDT/scripts/build-english-admin.py"
+      - ".github/workflows/build-english-admin.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: edt-english-admin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Configure Git for SHA-256 repositories
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: i18n/english-admin-ui
+          token: ${{ github.token }}
+
+      - name: Validate translation builder
+        run: python3 -m py_compile EDT/scripts/build-english-admin.py
+
+      - name: Build English translation dictionary
+        timeout-minutes: 3
+        run: timeout --signal=TERM --kill-after=10s 165s python3 -u EDT/scripts/build-english-admin.py
+
+      - name: Validate generated files
+        run: |
+          python3 -m json.tool EDT/admin/language-en.json > /dev/null
+          node --check EDT/admin/language-en.js
+          test "$(grep -o 'EDTZXQSEGMENT' EDT/admin/language-en.json | wc -l)" -eq 0
+
+      - name: Commit generated localization
+        timeout-minutes: 1
+        run: |
+          if git diff --quiet; then
+            echo "No localization changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+Magickamy@users.noreply.github.com"
+          git add EDT/admin/index.html EDT/admin/language-en.js EDT/admin/language-en.json EDT/scripts/build-english-admin.py
+          git commit -m "Add English localization for EDT admin"
+          git push origin HEAD:i18n/english-admin-ui
