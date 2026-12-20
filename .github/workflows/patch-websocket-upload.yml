@@ -1,0 +1,28 @@
+name: Apply WebSocket upload batching patch
+
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: perf/websocket-upload-batching
+      - name: Apply focused patch
+        run: node scripts/patch-websocket-upload-queue.cjs
+      - name: Validate JavaScript syntax
+        run: node --check _worker.js
+      - name: Commit only the worker change
+        run: |
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js
+          git rm -f scripts/patch-websocket-upload-queue.cjs .github/workflows/patch-websocket-upload.yml
+          git commit -m "Optimize WebSocket upload batching"
+          git push origin HEAD:perf/websocket-upload-batching
