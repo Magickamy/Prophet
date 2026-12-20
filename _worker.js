@@ -1776,6 +1776,26 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		WS接收统计.frames++;
 		WS接收统计.bytes += chunkSize;
 		WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
+		if (WS诊断日志打印 && WS接收统计.bytes - WS诊断已快照字节 >= WS诊断快照阈值) {
+			WS诊断已快照字节 = Math.floor(WS接收统计.bytes / WS诊断快照阈值) * WS诊断快照阈值;
+			保存WS诊断快照('progress');
+		}
+
+	const WS诊断快照阈值 = 512 * 1024;
+	let WS诊断已快照字节 = 0;
+	const 保存WS诊断快照 = (kind = 'progress') => {
+		if (!WS诊断日志打印 || !env?.KV || typeof env.KV.put !== 'function' || !ctx?.waitUntil) return;
+		const timestamp = Date.now();
+		const diagnosticRecord = {
+			kind,
+			...WS接收统计,
+			upload: 上行写入队列.统计(),
+			durationMs: timestamp - WS诊断开始时间,
+			timestamp
+		};
+		const key = 'wsdiag:' + timestamp + ':' + crypto.randomUUID();
+		ctx.waitUntil(env.KV.put(key, JSON.stringify(diagnosticRecord), { expirationTtl: 600 }).catch(error => console.log('[WS诊断KV] ' + (error?.message || error))));
+	};
 		const nextItems = WS显式队列条目 + 1;
 		if (nextBytes > 上行队列最大字节 || nextItems > 上行队列最大条目) {
 			处理WS显式传输错误(new Error(`[WS显式传输] 队列溢出: ${nextBytes}B/${nextItems}`));
