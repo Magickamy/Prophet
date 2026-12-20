@@ -5,8 +5,11 @@ source = path.read_text(encoding="utf-8")
 
 old_upload_constants = "const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
 new_upload_constants = "const 上行合包目标字节 = 128 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
+intermediate_upload_constants = "const 上行合包目标字节 = 64 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
 if old_upload_constants in source:
     source = source.replace(old_upload_constants, new_upload_constants, 1)
+elif intermediate_upload_constants in source:
+    source = source.replace(intermediate_upload_constants, new_upload_constants, 1)
 elif new_upload_constants not in source:
     raise SystemExit("Cannot find expected upload batching constant")
 
