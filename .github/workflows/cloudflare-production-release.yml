@@ -72,7 +72,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.source.outputs.version }}
           TAG: ${{ steps.source.outputs.tag }}
-          SOURCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
