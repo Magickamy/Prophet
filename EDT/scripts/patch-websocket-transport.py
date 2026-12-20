@@ -349,7 +349,7 @@ if global_new not in source:
     source = source.replace(global_old, global_new, 1)
 
 debug_old = "\t\t调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;"
-debug_new = debug_old + "\n\t\tWS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;"
+debug_new = debug_old + "\n\t\tWS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);"
 if debug_new not in source:
     if debug_old not in source:
         raise SystemExit("Cannot locate diagnostic environment flag")
