@@ -500,10 +500,23 @@ ws_close_new = """\tserverSock.addEventListener('close', (event) => {
 \t\t\t}
 \t\t});
 \t});"""
+ws_close_intermediate = """\tserverSock.addEventListener('close', () => {
+\t\tcloseSocketQuietly(serverSock);
+\t\t收尾WS显式传输();
+\t\tWS显式传输链.then(() => {
+\t\t\tconst upload = 上行写入队列.统计();
+\t\t\tif (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32) {
+\t\t\t\tlog('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
+\t\t\t}
+\t\t});
+\t});"""
 if ws_close_new not in source:
-    if ws_close_old not in source:
+    if ws_close_intermediate in source:
+        source = source.replace(ws_close_intermediate, ws_close_new, 1)
+    elif ws_close_old in source:
+        source = source.replace(ws_close_old, ws_close_new, 1)
+    else:
         raise SystemExit("Cannot locate WebSocket close diagnostics")
-    source = source.replace(ws_close_old, ws_close_new, 1)
 
 
 path.write_text(source, encoding="utf-8")
