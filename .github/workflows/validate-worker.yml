@@ -8,6 +8,7 @@ on:
     paths:
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/test-speed-test-routing.py"
@@ -52,6 +53,8 @@ jobs:
         run: node --input-type=module --check < _worker.js
       - name: Test WebSocket transport backpressure
         run: node --test EDT/scripts/test-websocket-transport.mjs
+      - name: Test bounded upload write pipeline
+        run: node --test EDT/scripts/test-upload-pipeline.mjs
       - name: Commit and push validated Worker
         shell: bash
         run: |
