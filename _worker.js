@@ -1,5 +1,5 @@
 ﻿const Version = '2026-12-20 00:00:00';
-let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
+let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
@@ -38,6 +38,8 @@ export default {
 		const host = hosts[0];
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
+		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
+		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;
 		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
@@ -1339,6 +1341,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 	let WS显式传输链 = Promise.resolve();
 	let WS显式传输停止接收 = false, WS显式传输失败 = false, WS显式传输收尾已入队 = false;
 	let WS显式队列字节 = 0, WS显式队列条目 = 0;
+	const WS诊断开始时间 = Date.now();
+	const WS接收统计 = { frames: 0, bytes: 0, maxFrameBytes: 0, peakQueuedBytes: 0, peakQueuedFrames: 0, queueWaitMs: 0, maxQueueWaitMs: 0, processingMs: 0, maxProcessingMs: 0 };
 	let 判断协议类型 = null, 当前写入Socket = null, 远端写入器 = null;
 	let ss上下文 = null, ss初始化任务 = null;
 	let WS本地测速模式 = false, WS本地测速回包Socket = null;
@@ -1769,6 +1773,9 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 		if (WS显式传输停止接收 || WS显式传输失败) return;
 		const chunkSize = Math.max(0, 有效数据长度(data));
 		const nextBytes = WS显式队列字节 + chunkSize;
+		WS接收统计.frames++;
+		WS接收统计.bytes += chunkSize;
+		WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
 		const nextItems = WS显式队列条目 + 1;
 		if (nextBytes > 上行队列最大字节 || nextItems > 上行队列最大条目) {
 			处理WS显式传输错误(new Error(`[WS显式传输] 队列溢出: ${nextBytes}B/${nextItems}`));
@@ -1776,11 +1783,23 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 		}
 		WS显式队列字节 = nextBytes;
 		WS显式队列条目 = nextItems;
+		WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
+		WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
+		const enqueuedAt = Date.now();
 		追加WS显式传输任务(async () => {
+			const queueWait = Date.now() - enqueuedAt;
+			WS接收统计.queueWaitMs += queueWait;
+			WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
 			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
 			WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
 			if (WS显式传输失败) return;
-			await 处理WS入站数据(data);
+			const processingStartedAt = Date.now();
+			try { await 处理WS入站数据(data); }
+			finally {
+				const elapsed = Date.now() - processingStartedAt;
+				WS接收统计.processingMs += elapsed;
+				WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+			}
 		});
 	};
 
@@ -1800,9 +1819,16 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 	serverSock.addEventListener('message', (event) => {
 		入队WS显式传输(event.data);
 	});
-	serverSock.addEventListener('close', () => {
+	serverSock.addEventListener('close', (event) => {
 		closeSocketQuietly(serverSock);
 		收尾WS显式传输();
+		const close = { code: event.code, reason: event.reason, wasClean: event.wasClean };
+		WS显式传输链.then(() => {
+			const upload = 上行写入队列.统计();
+			if (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
+				console.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间 }));
+			}
+		});
 	});
 	serverSock.addEventListener('error', (err) => {
 		处理WS显式传输错误(err);
@@ -2730,6 +2756,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let idleResolvers = [];
 	let activeCompletions = null;
 	let drainWake = null;
+	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -2771,6 +2798,9 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	const bundle = () => {
 		const packed = grain.合包();
 		if (!packed) return null;
+		metrics.batches++;
+		metrics.batchBytes += packed.chunk.byteLength;
+		metrics.maxBatchBytes = Math.max(metrics.maxBatchBytes, packed.chunk.byteLength);
 		let allowRetry = true;
 		let completions = null;
 		for (const item of packed.items) {
@@ -2818,6 +2848,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		});
 
 		const startWrite = item => {
+			const writeStartedAt = Date.now();
 			let writePromise;
 			try {
 				writePromise = Promise.resolve(writer.write(item.chunk));
@@ -2827,11 +2858,24 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			const entry = {
 				item,
 				promise: writePromise.then(
-					() => ({ entry, ok: true }),
-					error => ({ entry, ok: false, error })
+					() => {
+						const elapsed = Date.now() - writeStartedAt;
+						metrics.writeCount++;
+						metrics.writeDurationMs += elapsed;
+						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+						return { entry, ok: true };
+					},
+					error => {
+						const elapsed = Date.now() - writeStartedAt;
+						metrics.writeCount++;
+						metrics.writeDurationMs += elapsed;
+						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+						return { entry, ok: false, error };
+					}
 				)
 			};
 			pending.push(entry);
+			metrics.maxPendingWrites = Math.max(metrics.maxPendingWrites, pending.length);
 			updateActiveCompletions();
 		};
 
@@ -2885,6 +2929,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 
 				释放写入器?.();
 				if (closed) break;
+				metrics.retries++;
 				await 重试连接();
 				if (closed) break;
 				writer = 获取写入器();
@@ -2922,6 +2967,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		if (!chunk.byteLength) return true;
 		const nextBytes = grain.字节数 + chunk.byteLength;
 		const nextItems = grain.条目数 + 1;
+		metrics.queuedBytes += chunk.byteLength;
+		metrics.queuedChunks++;
+		metrics.peakQueueBytes = Math.max(metrics.peakQueueBytes, nextBytes);
+		metrics.peakQueueItems = Math.max(metrics.peakQueueItems, nextItems);
 		if (nextBytes > 上行队列最大字节 || nextItems > 上行队列最大条目) {
 			closed = true;
 			const err = Object.assign(new Error(`${名称}: upload queue overflow (${nextBytes}B/${nextItems})`), { isQueueOverflow: true });
@@ -2967,6 +3016,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			if (!grain.字节数 && !draining) return;
 			await new Promise(resolve => idleResolvers.push(resolve));
 		},
+		统计() { return { ...metrics }; },
 		清空() {
 			closed = true;
 			clear();

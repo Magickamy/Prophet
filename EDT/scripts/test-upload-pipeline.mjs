@@ -92,6 +92,14 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
   assert.deepEqual(started, [1, 2, 3, 4, 5]);
   assert.equal(maxActive, 2);
   assert.equal(active, 0);
+
+  const stats = queue.统计();
+  assert.equal(stats.queuedChunks, 5);
+  assert.equal(stats.queuedBytes, 5 * 64 * 1024);
+  assert.equal(stats.batches, 5);
+  assert.equal(stats.writeCount, 5);
+  assert.equal(stats.maxPendingWrites, 2);
+  assert.equal(stats.maxBatchBytes, 64 * 1024);
 });
 
 test("starts a second write when new data arrives while the first write is pending", async () => {
