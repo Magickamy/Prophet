@@ -73,12 +73,37 @@ jobs:
           test "$(git --git-dir=target.git rev-parse --show-object-format)" = "sha1"
           git --git-dir=target.git fsck --full --no-reflogs
           git --git-dir=target.git rev-parse --verify refs/heads/main
-          if git --git-dir=target.git ls-tree -r --name-only refs/heads/main | grep -q '^\\.github/workflows/'; then
+          if git --git-dir=target.git ls-tree -r --name-only refs/heads/main | grep -q '^[.]github/workflows/'; then
             echo "Workflow paths remain after filtering."
             exit 1
           fi
           echo "Converted branch refs:"
           git --git-dir=target.git for-each-ref --format='%(refname)' refs/heads refs/tags | sort
+
+      - name: Preserve bootstrap workflow on a fast-forward bridge
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          target_url="https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" --git-dir=target.git fetch \
+            "$target_url" refs/heads/main:refs/migrate/bootstrap
+          workflow_blob="$(git --git-dir=target.git ls-tree refs/migrate/bootstrap .github/workflows/migrate-sha256.yml | awk '{print $3}')"
+          test -n "$workflow_blob"
+          export GIT_INDEX_FILE="$PWD/target.index"
+          git --git-dir=target.git read-tree refs/heads/main
+          git --git-dir=target.git update-index --add --cacheinfo 100644 "$workflow_blob" .github/workflows/migrate-sha256.yml
+          tree="$(git --git-dir=target.git write-tree)"
+          merge_sha="$(printf '%s\\n' "Migrate Prophet1 history into SHA-1 repository" | \
+            GIT_AUTHOR_NAME="MagicKamy" \
+            GIT_AUTHOR_EMAIL="102955518+Magickamy@users.noreply.github.com" \
+            GIT_COMMITTER_NAME="MagicKamy" \
+            GIT_COMMITTER_EMAIL="102955518+Magickamy@users.noreply.github.com" \
+            git --git-dir=target.git commit-tree "$tree" -p refs/migrate/bootstrap -p refs/heads/main)"
+          git --git-dir=target.git update-ref refs/heads/main "$merge_sha"
+          echo "Bridge commit: $merge_sha"
 
       - name: Publish branches and tags
         timeout-minutes: 2
