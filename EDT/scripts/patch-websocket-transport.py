@@ -133,7 +133,11 @@ if enqueue_old in source:
     source = source.replace(enqueue_old, enqueue_new, 1)
 elif enqueue_intermediate in source:
     source = source.replace(enqueue_intermediate, enqueue_new, 1)
-elif enqueue_new not in source and enqueue_new.replace("\t\tif (!draining) {", "\t\tsignalDrain();\n\t\tif (!draining) {", 1) not in source:
+elif not (
+    "grain.收纳({ chunk, allowRetry, completions });" in source
+    and "const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;" in source
+    and "}, 4);" in source
+):
     raise SystemExit("Cannot locate upload queue enqueue tail")
 
 
@@ -312,11 +316,11 @@ if "const waitForNextEvent = () => new Promise(resolve => {" not in drain_curren
 
 
 enqueue_old = "grain.收纳({ chunk, allowRetry, completions });"
-enqueue_new = "grain.收纳({ chunk, allowRetry, completions });\n\t\tsignalDrain();"
-if enqueue_old in source:
+enqueue_new = enqueue_old + "\n\t\tsignalDrain();"
+if enqueue_new not in source:
+    if enqueue_old not in source:
+        raise SystemExit("Cannot locate upload enqueue wake-up")
     source = source.replace(enqueue_old, enqueue_new, 1)
-elif enqueue_new not in source:
-    raise SystemExit("Cannot locate upload enqueue wake-up")
 
 
 speed_http_first_old = "if (isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null)"
