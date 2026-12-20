@@ -1,0 +1,140 @@
+name: Cloudflare Production Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy the published release to Cloudflare Pages"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudflare-production-release
+  cancel-in-progress: false
+
+jobs:
+  release-and-deploy:
+    name: Package, release, and deploy exact Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Configure Git for SHA-1 repositories
+        run: git config --global init.defaultObjectFormat sha1
+
+      - name: Checkout production source
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate source and deployment snapshot
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < _worker.js
+          VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
+          test -n "$VERSION" || { echo "Worker Version header not found." >&2; exit 1; }
+          TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')"
+          base64 -d logs/worker-source.gz.b64 | gzip -dc | cmp - _worker.js
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Validated Worker version: $VERSION"
+
+      - name: Check Cloudflare deployment credentials
+        if: inputs.deploy
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "Missing repository secret CF_API_TOKEN." >&2; exit 1; }
+          test -n "$CF_ACCOUNT_ID" || { echo "Missing repository secret CF_ACCOUNT_ID." >&2; exit 1; }
+
+      - name: Prepare exact Pages Worker package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cloudflare-pages release-assets
+          cp _worker.js cloudflare-pages/_worker.js
+          tar -czf release-assets/cloudflare-pages-worker.tar.gz -C cloudflare-pages _worker.js
+          cp logs/worker-source.gz.b64 release-assets/worker-source.gz.b64
+          cp _worker.js release-assets/_worker.js
+          sha256sum release-assets/cloudflare-pages-worker.tar.gz release-assets/_worker.js release-assets/worker-source.gz.b64
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          TAG: ${{ steps.source.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite a published deployment." >&2
+            exit 1
+          fi
+          {
+            echo "Cloudflare Pages production Worker release."
+            echo
+            echo "- Worker version: `$VERSION`"
+            echo "- Source commit: `${GITHUB_SHA}`"
+            echo "- Deployment target: Pages project `dark`, production branch `main`"
+            echo "- Transport remains VLESS + WebSocket + TLS; WebSocket path: `/members/=`."
+            echo "- The deployment archive contains the exact validated `_worker.js`."
+          } > /tmp/release-notes.md
+          gh release create "$TAG" \
+            release-assets/cloudflare-pages-worker.tar.gz \
+            release-assets/_worker.js \
+            release-assets/worker-source.gz.b64 \
+            --title "Cloudflare Production $VERSION" \
+            --notes-file /tmp/release-notes.md
+
+      - name: Download the published deployment artifact
+        if: inputs.deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/published-release ./cloudflare-deploy
+          gh release download "$TAG" \
+            --pattern cloudflare-pages-worker.tar.gz \
+            --dir /tmp/published-release
+          tar -xzf /tmp/published-release/cloudflare-pages-worker.tar.gz -C ./cloudflare-deploy
+          cmp _worker.js ./cloudflare-deploy/_worker.js
+
+      - name: Install Wrangler
+        if: inputs.deploy
+        run: npm install --global wrangler@4
+
+      - name: Deploy published release to Cloudflare Pages
+        if: inputs.deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          wrangler pages deploy ./cloudflare-deploy \
+            --project-name=dark \
+            --branch=main \
+            --commit-dirty=true
+
+      - name: Deployment summary
+        if: always()
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          TAG: ${{ steps.source.outputs.tag }}
+          DEPLOY: ${{ inputs.deploy }}
+        run: |
+          {
+            echo "### Cloudflare Production Release"
+            echo "- Worker version: ${VERSION:-not validated}"
+            echo "- Release tag: ${TAG:-not created}"
+            echo "- Cloudflare deployment requested: ${DEPLOY}"
+          } >> "$GITHUB_STEP_SUMMARY"
