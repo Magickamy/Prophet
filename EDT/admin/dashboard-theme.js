@@ -133,7 +133,7 @@
     if(latest) {
       setText('ptDownloadValue',fmt(latest.download)); setText('ptUploadValue',fmt(latest.upload));
       setText('ptPingValue',fmt(latest.ping,0)+' ms'); setText('ptJitterValue',fmt(latest.jitter,1)+' ms');
-      setText('ptLastTest','Last test · '+new Date(latest.timestamp).toLocaleString());
+      setText('ptLastTest',(latest.server||'Last test')+' · '+new Date(latest.timestamp).toLocaleString());
     }
   }
   renderHistory();
@@ -155,13 +155,31 @@
     return data;
   }
   function fetchTimed(url,options) { return fetch(url,Object.assign({cache:'no-store',mode:'cors',credentials:'omit'},options||{})); }
-  async function measurePing(signal) {
+  var testServers = {
+    cloudflare: {
+      label:'Cloudflare',
+      down:function(bytes,tag){return 'https://speed.cloudflare.com/__down?bytes='+bytes+'&pt='+tag;},
+      up:function(bytes){return 'https://speed.cloudflare.com/__up?bytes='+bytes;},
+      uploadType:'application/octet-stream',
+      downloadBytes:8*1024*1024,
+      uploadBytes:1024*1024
+    },
+    fallback: {
+      label:'HTTPBin fallback',
+      down:function(bytes,tag){return 'https://httpbin.org/bytes/'+bytes+'?pt='+tag;},
+      up:function(){return 'https://httpbin.org/post';},
+      uploadType:'text/plain;charset=UTF-8',
+      downloadBytes:2*1024*1024,
+      uploadBytes:512*1024
+    }
+  };
+  async function measurePing(server,signal) {
     var samples=[];
     for(var i=0;i<5;i++) {
       if(signal.aborted) throw new DOMException('Aborted','AbortError');
       var start=performance.now();
-      var response=await fetchTimed('https://speed.cloudflare.com/__down?bytes=65536&pt='+Date.now()+'-'+i,{signal:signal});
-      if(!response.ok) throw new Error('Ping probe returned HTTP '+response.status);
+      var response=await fetchTimed(server.down(65536,Date.now()+'-'+i),{signal:signal});
+      if(!response.ok) throw new Error(server.label+' ping probe returned HTTP '+response.status);
       await response.arrayBuffer(); samples.push(performance.now()-start);
       setProgress(5+(i+1)*5); setStatus('Measuring latency · probe '+(i+1)+' of 5');
     }
@@ -169,21 +187,29 @@
     for(var k=1;k<samples.length;k++) diffs.push(Math.abs(samples[k]-samples[k-1]));
     return {ping:median(samples),jitter:diffs.reduce(function(a,b){return a+b;},0)/Math.max(1,diffs.length)};
   }
-  async function measureDownload(signal) {
-    var bytes=8*1024*1024, started=performance.now();
-    var response=await fetchTimed('https://speed.cloudflare.com/__down?bytes='+bytes+'&pt='+Date.now(),{signal:signal});
-    if(!response.ok) throw new Error('Download test returned HTTP '+response.status);
+  async function measureDownload(server,signal) {
+    var started=performance.now();
+    var response=await fetchTimed(server.down(server.downloadBytes,Date.now()),{signal:signal});
+    if(!response.ok) throw new Error(server.label+' download returned HTTP '+response.status);
     var data=await response.arrayBuffer();
     return mbps(data.byteLength,performance.now()-started);
   }
-  async function measureUpload(signal) {
-    var payload=randomPayload(1024*1024), started=performance.now();
-    var response=await fetchTimed('https://speed.cloudflare.com/__up',{
-      method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:payload,signal:signal
+  async function measureUpload(server,signal) {
+    var payload=randomPayload(server.uploadBytes), started=performance.now();
+    var response=await fetchTimed(server.up(payload.byteLength),{
+      method:'POST',headers:{'Content-Type':server.uploadType},body:payload,signal:signal
     });
-    if(!response.ok) throw new Error('Upload test returned HTTP '+response.status);
+    if(!response.ok) throw new Error(server.label+' upload returned HTTP '+response.status);
     if(response.body&&response.body.cancel) await response.body.cancel().catch(function(){});
     return mbps(payload.byteLength,performance.now()-started);
+  }
+  async function runMeasurements(server,signal) {
+    var latency=await measurePing(server,signal);
+    setProgress(36); setStatus('Measuring download throughput…');
+    var download=await measureDownload(server,signal);
+    setProgress(70); setStatus('Measuring upload throughput…');
+    var upload=await measureUpload(server,signal);
+    return {latency:latency,download:download,upload:upload};
   }
   function finishTest() {
     testRunning=false; testController=null;
@@ -197,17 +223,25 @@
     var signal=testController.signal;
     if($('ptRunSpeed')) $('ptRunSpeed').disabled=true;
     if($('ptStopSpeed')) $('ptStopSpeed').hidden=false;
-    setProgress(2); setStatus('Starting test against Cloudflare speed test servers…');
+    setProgress(2); setStatus('Starting speed test…');
     try {
-      var latency=await measurePing(signal);
-      setProgress(36); setStatus('Measuring download throughput…');
-      var download=await measureDownload(signal);
-      setProgress(70); setStatus('Measuring upload throughput…');
-      var upload=await measureUpload(signal);
-      var result={timestamp:Date.now(),download:download,upload:upload,ping:latency.ping,jitter:latency.jitter};
+      var server=testServers.cloudflare, measured;
+      try {
+        measured=await runMeasurements(server,signal);
+      } catch(primaryError) {
+        if(signal.aborted) throw primaryError;
+        server=testServers.fallback;
+        setProgress(2);
+        setStatus('Cloudflare measurement is unavailable ('+(primaryError.message||'request blocked')+'). Trying independent fallback…');
+        measured=await runMeasurements(server,signal);
+      }
+      var result={
+        timestamp:Date.now(),download:measured.download,upload:measured.upload,
+        ping:measured.latency.ping,jitter:measured.latency.jitter,server:server.label
+      };
       history.push(result); history=history.slice(-12);
       try { localStorage.setItem(historyKey,JSON.stringify(history)); } catch (_) {}
-      renderHistory(); setProgress(100); setStatus('Test complete. Results are saved in this browser.');
+      renderHistory(); setProgress(100); setStatus('Test complete via '+server.label+'. Results are saved in this browser.');
     } catch(error) {
       if(error&&error.name==='AbortError') setStatus('Speed test stopped.');
       else setStatus('Test failed: '+(error&&error.message?error.message:'network or CORS error'));
@@ -222,7 +256,7 @@
     var report=[
       'Prophet browser speed test','Download: '+fmt(last.download)+' Mbps','Upload: '+fmt(last.upload)+' Mbps',
       'Ping: '+fmt(last.ping,0)+' ms','Jitter: '+fmt(last.jitter,1)+' ms',
-      'Tested: '+new Date(last.timestamp).toISOString(),'Route: browser active network path'
+      'Tested: '+new Date(last.timestamp).toISOString(),'Measurement server: '+(last.server||'unknown'),'Route: browser active network path'
     ].join('\n');
     try {
       if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(report);
