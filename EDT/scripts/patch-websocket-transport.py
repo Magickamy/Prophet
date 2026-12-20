@@ -4,7 +4,7 @@ path = Path("_worker.js")
 source = path.read_text(encoding="utf-8")
 
 old_upload_constants = "const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
-new_upload_constants = "const 上行合包目标字节 = 64 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
+new_upload_constants = "const 上行合包目标字节 = 128 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
 if old_upload_constants in source:
     source = source.replace(old_upload_constants, new_upload_constants, 1)
 elif new_upload_constants not in source:
@@ -150,4 +150,4 @@ elif source.count(speed_http_new) != 5:
     raise SystemExit("Cannot verify WebSocket/gRPC speed-test interception guards")
 
 path.write_text(source, encoding="utf-8")
-print("WebSocket transport, 4 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
+print("WebSocket transport, 4 ms / 128 KiB upload batching, and HTTP-only speed-test patches applied.")
