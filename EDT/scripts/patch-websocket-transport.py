@@ -489,13 +489,14 @@ ws_close_old = """\tserverSock.addEventListener('close', () => {
 \t\tcloseSocketQuietly(serverSock);
 \t\t收尾WS显式传输();
 \t});"""
-ws_close_new = """\tserverSock.addEventListener('close', () => {
+ws_close_new = """\tserverSock.addEventListener('close', (event) => {
 \t\tcloseSocketQuietly(serverSock);
 \t\t收尾WS显式传输();
+\t\tconst close = { code: event.code, reason: event.reason, wasClean: event.wasClean };
 \t\tWS显式传输链.then(() => {
 \t\t\tconst upload = 上行写入队列.统计();
 \t\t\tif (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
-\t\t\t\tconsole.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
+\t\t\t\tconsole.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间 }));
 \t\t\t}
 \t\t});
 \t});"""
