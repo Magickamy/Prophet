@@ -13,6 +13,13 @@ if old_constants in source:
 elif new_constants not in source:
     raise SystemExit("Cannot find expected downlink constants")
 
+old_upload_constants = "const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
+new_upload_constants = "const 上行合包目标字节 = 64 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;"
+if old_upload_constants in source:
+    source = source.replace(old_upload_constants, new_upload_constants, 1)
+elif new_upload_constants not in source:
+    raise SystemExit("Cannot find expected upload batching constant")
+
 old_send = """async function WebSocket发送并等待(webSocket, payload) {
 \tconst sendResult = webSocket.send(payload);
 \tif (sendResult && typeof sendResult.then === 'function') await sendResult;
@@ -113,7 +120,7 @@ enqueue_new = """\t\tgrain.收纳({ chunk, allowRetry, completions });
 \t\t\t\tdrainTimer = setTimeout(() => {
 \t\t\t\t\tdrainTimer = null;
 \t\t\t\t\tdrain();
-\t\t\t\t}, 1);
+\t\t\t\t}, 4);
 \t\t\t}
 \t\t}
 \t\treturn waitForFlush ? completionPromise.then(() => true) : true;"""
@@ -139,4 +146,4 @@ elif source.count(speed_http_new) != 5:
     raise SystemExit("Cannot verify WebSocket/gRPC speed-test interception guards")
 
 path.write_text(source, encoding="utf-8")
-print("WebSocket transport, 1 ms upload coalescing, and HTTP-only speed-test patches applied.")
+print("WebSocket transport, 4 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
