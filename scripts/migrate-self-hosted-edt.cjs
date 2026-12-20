@@ -84,6 +84,10 @@ if (oldDomainCount < 1) throw new Error('Expected legacy sample domain was not f
 admin = admin.replaceAll('edt-pages.github.io', 'your-domain.example');
 write('EDT/admin/index.html', admin);
 
+// Remove legacy sample credentials, identifiers, and request logs from the public Pages artifact.
+write('EDT/admin/config.json', '{}\n');
+write('EDT/admin/log.json', '[]\n');
+
 let changelog = read('CHANGELOG');
 changelog = replaceExactlyOnce(
   changelog,
