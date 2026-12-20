@@ -8,6 +8,7 @@ on:
     paths:
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/test-speed-test-routing.py"
@@ -46,12 +47,21 @@ jobs:
         run: bash -n EDT/scripts/benchmark-prophet.sh
       - name: Apply WebSocket transport patch
         run: python3 EDT/scripts/patch-websocket-transport.py
+      - name: Verify transport patch idempotency
+        shell: bash
+        run: |
+          git diff -- _worker.js > /tmp/worker-before.patch
+          python3 EDT/scripts/patch-websocket-transport.py
+          git diff -- _worker.js > /tmp/worker-after.patch
+          diff -u /tmp/worker-before.patch /tmp/worker-after.patch
       - name: Run speed-test routing regression check
         run: python3 EDT/scripts/test-speed-test-routing.py
       - name: Check Worker syntax
         run: node --input-type=module --check < _worker.js
       - name: Test WebSocket transport backpressure
         run: node --test EDT/scripts/test-websocket-transport.mjs
+      - name: Test bounded upload write pipeline
+        run: node --test EDT/scripts/test-upload-pipeline.mjs
       - name: Commit and push validated Worker
         shell: bash
         run: |

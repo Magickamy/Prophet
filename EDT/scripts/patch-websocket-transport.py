@@ -90,7 +90,7 @@ clear_new = """\tconst clear = (err = null) => {
 \t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"""
 if clear_old in source:
     source = source.replace(clear_old, clear_new, 1)
-elif clear_new not in source:
+elif clear_new not in source and clear_new.replace("\t\tconst closeErr", "\t\tsignalDrain();\n\t\tconst closeErr") not in source:
     raise SystemExit("Cannot locate upload queue clear")
 
 drain_old = """\tconst drain = async () => {
@@ -133,8 +133,195 @@ if enqueue_old in source:
     source = source.replace(enqueue_old, enqueue_new, 1)
 elif enqueue_intermediate in source:
     source = source.replace(enqueue_intermediate, enqueue_new, 1)
-elif enqueue_new not in source:
+elif not (
+    "grain.收纳({ chunk, allowRetry, completions });" in source
+    and "const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;" in source
+    and "}, 4);" in source
+):
     raise SystemExit("Cannot locate upload queue enqueue tail")
+
+
+
+# Bounded two-write pipeline: preserve FIFO order and retry only failed writes.
+queue_state_old = "let activeCompletions = null;"
+queue_state_new = "let activeCompletions = null;\n\tlet drainWake = null;"
+if queue_state_new not in source:
+    if queue_state_old not in source:
+        raise SystemExit("Cannot locate upload queue active completion state")
+    source = source.replace(queue_state_old, queue_state_new, 1)
+
+signal_old = """\tconst resolveIdle = () => {
+\t\tif (grain.字节数 || draining || !idleResolvers.length) return;
+\t\tconst resolvers = idleResolvers;
+\t\tidleResolvers = [];
+\t\tfor (const resolve of resolvers) resolve();
+\t};"""
+signal_new = signal_old + """
+
+\tconst signalDrain = () => {
+\t\tif (!drainWake) return;
+\t\tconst wake = drainWake;
+\t\tdrainWake = null;
+\t\twake();
+\t};"""
+if signal_new not in source:
+    if signal_old not in source:
+        raise SystemExit("Cannot locate upload queue idle resolver")
+    source = source.replace(signal_old, signal_new, 1)
+
+drain_pipeline = """\tconst drain = async () => {
+\t\tif (draining || closed) return;
+\t\tif (drainTimer) {
+\t\t\tclearTimeout(drainTimer);
+\t\t\tdrainTimer = null;
+\t\t}
+\t\tdraining = true;
+\t\tconst pending = [];
+\t\tlet writer = null;
+
+\t\tconst updateActiveCompletions = () => {
+\t\t\tactiveCompletions = pending.flatMap(entry => entry.item.completions || []);
+\t\t};
+
+\t\tconst waitForNextEvent = () => new Promise(resolve => {
+\t\t\tlet settled = false;
+\t\t\tconst finish = event => {
+\t\t\t\tif (settled) return;
+\t\t\t\tsettled = true;
+\t\t\t\tif (drainWake === wake) drainWake = null;
+\t\t\t\tresolve(event);
+\t\t\t};
+\t\t\tconst wake = () => finish({ type: 'queue' });
+\t\t\tdrainWake = wake;
+\t\t\tfor (const entry of pending) {
+\t\t\t\tentry.promise.then(result => finish({ type: 'write', result }));
+\t\t\t}
+\t\t});
+
+\t\tconst startWrite = item => {
+\t\t\tlet writePromise;
+\t\t\ttry {
+\t\t\t\twritePromise = Promise.resolve(writer.write(item.chunk));
+\t\t\t} catch (err) {
+\t\t\t\twritePromise = Promise.reject(err);
+\t\t\t}
+\t\t\tconst entry = {
+\t\t\t\titem,
+\t\t\t\tpromise: writePromise.then(
+\t\t\t\t\t() => ({ entry, ok: true }),
+\t\t\t\t\terror => ({ entry, ok: false, error })
+\t\t\t\t)
+\t\t\t};
+\t\t\tpending.push(entry);
+\t\t\tupdateActiveCompletions();
+\t\t};
+
+\t\ttry {
+\t\t\twhile (!closed) {
+\t\t\t\tif (!writer) {
+\t\t\t\t\twriter = await 等待可用写入器();
+\t\t\t\t\tif (closed) break;
+\t\t\t\t\tif (!writer) throw new Error(名称 + ': remote writer unavailable');
+\t\t\t\t}
+
+\t\t\t\twhile (pending.length < 2 && !grain.为空 && !closed) {
+\t\t\t\t\tconst item = bundle();
+\t\t\t\t\tif (!item) break;
+\t\t\t\t\tstartWrite(item);
+\t\t\t\t}
+
+\t\t\t\tif (!pending.length) break;
+
+\t\t\t\tlet event;
+\t\t\t\tif (pending.length === 1 && grain.为空 && !closed) {
+\t\t\t\t\tevent = await waitForNextEvent();
+\t\t\t\t\tif (event.type === 'queue') continue;
+\t\t\t\t} else {
+\t\t\t\t\tconst result = await Promise.race(pending.map(entry => entry.promise));
+\t\t\t\t\tevent = { type: 'write', result };
+\t\t\t\t}
+
+\t\t\t\tif (event.result.ok) {
+\t\t\t\t\tconst index = pending.findIndex(entry => entry === event.result.entry);
+\t\t\t\t\tif (index >= 0) pending.splice(index, 1);
+\t\t\t\t\tsettleCompletions(event.result.entry.item.completions);
+\t\t\t\t\tupdateActiveCompletions();
+\t\t\t\t\tcontinue;
+\t\t\t\t}
+
+\t\t\t\t// A failed WritableStream write can error the stream and reject all queued writes.
+\t\t\t\t// Wait for the whole in-flight window, then replay only rejected chunks in FIFO order.
+\t\t\t\tconst outcomes = await Promise.all(pending.map(entry => entry.promise));
+\t\t\t\tconst failedItems = [];
+\t\t\t\tfor (const outcome of outcomes) {
+\t\t\t\t\tif (outcome.ok) settleCompletions(outcome.entry.item.completions);
+\t\t\t\t\telse failedItems.push(outcome.entry.item);
+\t\t\t\t}
+\t\t\t\tpending.length = 0;
+\t\t\t\tupdateActiveCompletions();
+\t\t\t\tif (!failedItems.length) continue;
+\t\t\t\tconst writeError = outcomes.find(outcome => !outcome.ok).error;
+\t\t\t\tif (closed) break;
+\t\t\t\tif (failedItems.some(item => !item.allowRetry) || typeof 重试连接 !== 'function') throw writeError;
+
+\t\t\t\t释放写入器?.();
+\t\t\t\tif (closed) break;
+\t\t\t\tawait 重试连接();
+\t\t\t\tif (closed) break;
+\t\t\t\twriter = 获取写入器();
+\t\t\t\tif (!writer) throw writeError;
+
+\t\t\t\tactiveCompletions = failedItems.flatMap(item => item.completions || []);
+\t\t\t\tfor (let i = 0; i < failedItems.length; i++) {
+\t\t\t\t\tawait writer.write(failedItems[i].chunk);
+\t\t\t\t\tsettleCompletions(failedItems[i].completions);
+\t\t\t\t\tactiveCompletions = failedItems.slice(i + 1).flatMap(item => item.completions || []);
+\t\t\t\t}
+\t\t\t\tactiveCompletions = null;
+\t\t\t}
+\t\t} catch (err) {
+\t\t\tclosed = true;
+\t\t\tclear(err);
+\t\t\tlog('[' + 名称 + '] 写入失败: ' + (err?.message || err));
+\t\t\ttry { 关闭连接?.(err) } catch (_) { }
+\t\t} finally {
+\t\t\tif (pending.length) await Promise.all(pending.map(entry => entry.promise));
+\t\t\tpending.length = 0;
+\t\t\tactiveCompletions = null;
+\t\t\tsignalDrain();
+\t\t\tdraining = false;
+\t\t\tif (!closed && !grain.为空) drain();
+\t\t\telse resolveIdle();
+\t\t}
+\t};"""
+
+clear_start = source.find("\tconst clear = (err = null) => {", source.find("function 创建上行写入队列"))
+clear_close_index = source.find("\t\tconst closeErr", clear_start)
+if clear_start < 0 or clear_close_index < 0:
+    raise SystemExit("Cannot locate upload queue close notification")
+clear_prefix = source[clear_start:clear_close_index]
+if "\t\tsignalDrain();" not in clear_prefix:
+    source = source[:clear_close_index] + "\t\tsignalDrain();\n" + source[clear_close_index:]
+
+drain_start = source.find("\tconst drain = async () => {", source.find("function 创建上行写入队列"))
+enqueue_start = source.find("\n\tconst enqueue =", drain_start)
+if drain_start < 0 or enqueue_start < 0:
+    raise SystemExit("Cannot locate complete upload drain function")
+
+drain_current = source[drain_start:enqueue_start]
+if "const waitForNextEvent = () => new Promise(resolve => {" not in drain_current:
+    if "await writer.write(item.chunk)" not in drain_current:
+        raise SystemExit("Unexpected upload drain implementation; refusing unsafe replacement")
+    source = source[:drain_start] + drain_pipeline + source[enqueue_start:]
+
+
+enqueue_old = "grain.收纳({ chunk, allowRetry, completions });"
+enqueue_new = enqueue_old + "\n\t\tsignalDrain();"
+if enqueue_new not in source:
+    if enqueue_old not in source:
+        raise SystemExit("Cannot locate upload enqueue wake-up")
+    source = source.replace(enqueue_old, enqueue_new, 1)
+
 
 speed_http_first_old = "if (isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null)"
 speed_http_first_new = "if (首包.port === 80 && isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null)"

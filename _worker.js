@@ -2729,6 +2729,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let drainTimer = null;
 	let idleResolvers = [];
 	let activeCompletions = null;
+	let drainWake = null;
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -2745,11 +2746,19 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		for (const resolve of resolvers) resolve();
 	};
 
+	const signalDrain = () => {
+		if (!drainWake) return;
+		const wake = drainWake;
+		drainWake = null;
+		wake();
+	};
+
 	const clear = (err = null) => {
 		if (drainTimer) {
 			clearTimeout(drainTimer);
 			drainTimer = null;
 		}
+		signalDrain();
 		const closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);
 		if (closeErr) {
 			grain.清空(item => settleCompletions(item.completions, closeErr));
@@ -2786,49 +2795,124 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			drainTimer = null;
 		}
 		draining = true;
+		const pending = [];
+		let writer = null;
+
+		const updateActiveCompletions = () => {
+			activeCompletions = pending.flatMap(entry => entry.item.completions || []);
+		};
+
+		const waitForNextEvent = () => new Promise(resolve => {
+			let settled = false;
+			const finish = event => {
+				if (settled) return;
+				settled = true;
+				if (drainWake === wake) drainWake = null;
+				resolve(event);
+			};
+			const wake = () => finish({ type: 'queue' });
+			drainWake = wake;
+			for (const entry of pending) {
+				entry.promise.then(result => finish({ type: 'write', result }));
+			}
+		});
+
+		const startWrite = item => {
+			let writePromise;
+			try {
+				writePromise = Promise.resolve(writer.write(item.chunk));
+			} catch (err) {
+				writePromise = Promise.reject(err);
+			}
+			const entry = {
+				item,
+				promise: writePromise.then(
+					() => ({ entry, ok: true }),
+					error => ({ entry, ok: false, error })
+				)
+			};
+			pending.push(entry);
+			updateActiveCompletions();
+		};
+
 		try {
-			for (; ;) {
-				if (closed) break;
-				const item = bundle();
-				if (!item) break;
-				const completions = item.completions || null;
-				activeCompletions = completions;
-				try {
-					let writer = await 等待可用写入器();
+			while (!closed) {
+				if (!writer) {
+					writer = await 等待可用写入器();
 					if (closed) break;
-					if (!writer) throw new Error(`${名称}: remote writer unavailable`);
-					try {
-						await writer.write(item.chunk);
-					} catch (err) {
-						释放写入器?.();
-						if (closed) break;
-						if (!item.allowRetry || typeof 重试连接 !== 'function') throw err;
-						await 重试连接();
-						if (closed) break;
-						writer = 获取写入器();
-						if (!writer) throw err;
-						await writer.write(item.chunk);
-					}
-					settleCompletions(completions);
-				} catch (err) {
-					settleCompletions(completions, err);
-					throw err;
-				} finally {
-					if (activeCompletions === completions) activeCompletions = null;
+					if (!writer) throw new Error(名称 + ': remote writer unavailable');
 				}
+
+				while (pending.length < 2 && !grain.为空 && !closed) {
+					const item = bundle();
+					if (!item) break;
+					startWrite(item);
+				}
+
+				if (!pending.length) break;
+
+				let event;
+				if (pending.length === 1 && grain.为空 && !closed) {
+					event = await waitForNextEvent();
+					if (event.type === 'queue') continue;
+				} else {
+					const result = await Promise.race(pending.map(entry => entry.promise));
+					event = { type: 'write', result };
+				}
+
+				if (event.result.ok) {
+					const index = pending.findIndex(entry => entry === event.result.entry);
+					if (index >= 0) pending.splice(index, 1);
+					settleCompletions(event.result.entry.item.completions);
+					updateActiveCompletions();
+					continue;
+				}
+
+				// A failed WritableStream write can error the stream and reject all queued writes.
+				// Wait for the whole in-flight window, then replay only rejected chunks in FIFO order.
+				const outcomes = await Promise.all(pending.map(entry => entry.promise));
+				const failedItems = [];
+				for (const outcome of outcomes) {
+					if (outcome.ok) settleCompletions(outcome.entry.item.completions);
+					else failedItems.push(outcome.entry.item);
+				}
+				pending.length = 0;
+				updateActiveCompletions();
+				if (!failedItems.length) continue;
+				const writeError = outcomes.find(outcome => !outcome.ok).error;
+				if (closed) break;
+				if (failedItems.some(item => !item.allowRetry) || typeof 重试连接 !== 'function') throw writeError;
+
+				释放写入器?.();
+				if (closed) break;
+				await 重试连接();
+				if (closed) break;
+				writer = 获取写入器();
+				if (!writer) throw writeError;
+
+				activeCompletions = failedItems.flatMap(item => item.completions || []);
+				for (let i = 0; i < failedItems.length; i++) {
+					await writer.write(failedItems[i].chunk);
+					settleCompletions(failedItems[i].completions);
+					activeCompletions = failedItems.slice(i + 1).flatMap(item => item.completions || []);
+				}
+				activeCompletions = null;
 			}
 		} catch (err) {
 			closed = true;
 			clear(err);
-			log(`[${名称}] 写入失败: ${err?.message || err}`);
+			log('[' + 名称 + '] 写入失败: ' + (err?.message || err));
 			try { 关闭连接?.(err) } catch (_) { }
 		} finally {
+			if (pending.length) await Promise.all(pending.map(entry => entry.promise));
+			pending.length = 0;
+			activeCompletions = null;
+			signalDrain();
 			draining = false;
 			if (!closed && !grain.为空) drain();
 			else resolveIdle();
 		}
 	};
-
 	const enqueue = (data, allowRetry = true, waitForFlush = false) => {
 		if (closed) return false;
 		// 首包解析阶段既没有 writer 也没有连接任务；返回 false 交给上层继续协议解析。
@@ -2853,6 +2937,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			completionPromise = new Promise((resolve, reject) => completions.push({ resolve, reject }));
 		}
 		grain.收纳({ chunk, allowRetry, completions });
+		signalDrain();
 		if (!draining) {
 			const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;
 			if (达到合包阈值) {
