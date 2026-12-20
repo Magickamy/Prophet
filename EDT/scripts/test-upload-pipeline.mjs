@@ -88,12 +88,12 @@ test("flushes sub-threshold uploads after the configured 1 ms coalescing window"
     }
   );
 
-  queue.寫入(new Uint8Array(8 * 1024));
+  queue.写入(new Uint8Array(8 * 1024));
   await queue.等待空();
 
   assert.deepEqual(delays, [1]);
   assert.deepEqual(writes, [8 * 1024]);
-  assert.equal(queue.統計().batches, 1);
+  assert.equal(queue.统计().batches, 1);
 });
 
 test("limits the upload pipeline to two outstanding writes and preserves FIFO call order", async () => {
