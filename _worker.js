@@ -1,5 +1,5 @@
 ﻿const Version = '2026-12-20 00:00:00';
-let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
+let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
@@ -38,6 +38,7 @@ export default {
 		const host = hosts[0];
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
+		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;
 		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
@@ -1817,13 +1818,14 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
 	serverSock.addEventListener('message', (event) => {
 		入队WS显式传输(event.data);
 	});
-	serverSock.addEventListener('close', () => {
+	serverSock.addEventListener('close', (event) => {
 		closeSocketQuietly(serverSock);
 		收尾WS显式传输();
+		const close = { code: event.code, reason: event.reason, wasClean: event.wasClean };
 		WS显式传输链.then(() => {
 			const upload = 上行写入队列.统计();
-			if (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32) {
-				log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
+			if (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
+				console.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间 }));
 			}
 		});
 	});
