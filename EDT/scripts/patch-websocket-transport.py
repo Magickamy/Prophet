@@ -90,7 +90,7 @@ clear_new = """\tconst clear = (err = null) => {
 \t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"""
 if clear_old in source:
     source = source.replace(clear_old, clear_new, 1)
-elif clear_new not in source:
+elif clear_new not in source and clear_new.replace("\t\tconst closeErr", "\t\tsignalDrain();\n\t\tconst closeErr") not in source:
     raise SystemExit("Cannot locate upload queue clear")
 
 drain_old = """\tconst drain = async () => {
@@ -133,7 +133,7 @@ if enqueue_old in source:
     source = source.replace(enqueue_old, enqueue_new, 1)
 elif enqueue_intermediate in source:
     source = source.replace(enqueue_intermediate, enqueue_new, 1)
-elif enqueue_new not in source:
+elif enqueue_new not in source and enqueue_new.replace("\t\tif (!draining) {", "\t\tsignalDrain();\n\t\tif (!draining) {", 1) not in source:
     raise SystemExit("Cannot locate upload queue enqueue tail")
 
 
@@ -291,12 +291,13 @@ drain_pipeline = """\tconst drain = async () => {
 \t\t}
 \t};"""
 
-clear_old = "\t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"
-clear_new = "\t\tsignalDrain();\n\t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"
-if clear_old in source:
-    source = source.replace(clear_old, clear_new, 1)
-elif clear_new not in source:
+clear_start = source.find("\tconst clear = (err = null) => {", source.find("function 创建上行写入队列"))
+clear_close_index = source.find("\t\tconst closeErr", clear_start)
+if clear_start < 0 or clear_close_index < 0:
     raise SystemExit("Cannot locate upload queue close notification")
+clear_prefix = source[clear_start:clear_close_index]
+if "\t\tsignalDrain();" not in clear_prefix:
+    source = source[:clear_close_index] + "\t\tsignalDrain();\n" + source[clear_close_index:]
 
 drain_start = source.find("\tconst drain = async () => {", source.find("function 创建上行写入队列"))
 enqueue_start = source.find("\n\tconst enqueue =", drain_start)
