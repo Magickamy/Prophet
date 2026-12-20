@@ -1,7 +1,7 @@
-﻿const Version = '2026-12-15 15:09:14';
+﻿const Version = '2026-12-20 00:00:00';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
-const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
+const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
@@ -71,6 +71,31 @@ export default {
 				}
 				if (请求前8总和 === 目标前8总和 && 请求UUID.slice(-12) === 目标UUID.slice(-12)) return new Response(JSON.stringify({ Version: EDT_版本号 }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
 			}
+		} else if (访问路径.startsWith('assets/')) {
+			const assetPath = {
+				'assets/snippets/edt.min.js': 'Snippets/EDT.min.js',
+				'assets/snippets/dictionary.json': 'Snippets/字典.json',
+				'assets/proxy-list/data/socks5.json': 'Proxy-List/data/socks5.json',
+				'assets/proxy-list/data/http.json': 'Proxy-List/data/http.json',
+				'assets/proxy-list/data/https.json': 'Proxy-List/data/https.json'
+			}[访问路径];
+			if (!assetPath) return new Response('Not Found', { status: 404 });
+			if (request.method !== 'GET' && request.method !== 'HEAD') {
+				return new Response('Method Not Allowed', { status: 405, headers: { 'Allow': 'GET, HEAD' } });
+			}
+			const assetResponse = await fetch(Pages静态页面 + '/' + assetPath, {
+				method: request.method,
+				cf: { cacheTtl: 300, cacheEverything: true }
+			});
+			const assetHeaders = new Headers(assetResponse.headers);
+			assetHeaders.set('Cache-Control', 'public, max-age=300');
+			assetHeaders.set('Access-Control-Allow-Origin', '*');
+			assetHeaders.set('X-Content-Type-Options', 'nosniff');
+			return new Response(request.method === 'HEAD' ? null : assetResponse.body, {
+				status: assetResponse.status,
+				statusText: assetResponse.statusText,
+				headers: assetHeaders
+			});
 		} else if (管理员密码 && upgradeHeader === 'websocket') {// WebSocket代理
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
 			log(`[WebSocket] 命中请求: ${url.pathname}${url.search}`);

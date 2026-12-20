@@ -1,3 +1,11 @@
+## [2.1.20261220000000] - 2026-12-20 00:00:00
+
+### Change
+
+- 将 EDT 前端页面、UUID Snippet、字典和公开代理列表迁移到当前仓库。
+- Worker 改为从本仓库 GitHub Pages 读取前端页面，并通过同源白名单路由提供静态资源。
+- 移除运行时对 EDT-Pages 原始页面仓库、Snippet 仓库和 Proxy-List 仓库的依赖。
+
 ## [2.1.20261215150914] - 2026-12-15 15:09:14
 
 ### Debug
@@ -284,4 +292,4 @@
 
 ### New
 
-- 项目架构已完全重写，新增前端 Web 页面。[前端源码](https://github.com/EDT-Pages/EDT-Pages.github.io)
+- 项目架构已完全重写，新增前端 Web 页面。[前端源码](https://github.com/Magickamy/Prophet/tree/main/EDT)

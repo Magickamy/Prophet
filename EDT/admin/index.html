@@ -26017,7 +26017,7 @@
 							<div class="env">
 								<div class="env-top">信封正面 · 收件地址<i class="stamp"></i></div>
 								<div class="env-body">
-									<div class="addr-row"><span class="addr is-bad">edt-pages.github.io</span></div>
+									<div class="addr-row"><span class="addr is-bad">your-domain.example</span></div>
 									<div class="env-lock">
 										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
 											stroke-linecap="round" stroke-linejoin="round">
@@ -26631,11 +26631,11 @@
 										<span class="cip-chip">自建节点</span>
 										<div class="cip-code-wrap">
 											<code class="cip-code"><span class="cip-addr"><span
-														class="cip-t-h">vless://</span>7b102311-43fd-4e8f-977e-8090623c101d@edt-pages.github.io:443?security=tls&amp;type=ws&amp;host=edt-pages.github.io&amp;path=%2F</span><span
+														class="cip-t-h">vless://</span>7b102311-43fd-4e8f-977e-8090623c101d@your-domain.example:443?security=tls&amp;type=ws&amp;host=your-domain.example&amp;path=%2F</span><span
 													class="cip-t-n">#edgetunnel</span></code>
 										</div>
 										<button type="button" class="cip-copy"
-											data-copy="vless://7b102311-43fd-4e8f-977e-8090623c101d@edt-pages.github.io:443?security=tls&type=ws&host=edt-pages.github.io&path=%2F#edgetunnel">复制</button>
+											data-copy="vless://7b102311-43fd-4e8f-977e-8090623c101d@your-domain.example:443?security=tls&type=ws&host=your-domain.example&path=%2F#edgetunnel">复制</button>
 									</div>
 								</div>
 							</section>
@@ -35159,8 +35159,8 @@
 		const UUID_EASTER_FX_VERTICAL_OFFSET = 12;
 		const UUID_EASTER_GIFT_ICONS = ['🎁', '🎀', '🧧', '🎉'];
 		const UUID_EASTER_FIREWORK_PARTICLE_COUNT = 26;
-		const UUID_SNIPPETS_JS_URL = 'https://raw.githubusercontent.com/EDT-Pages/EDT.min.js/Snippets/EDT.min.js';
-		const UUID_SNIPPETS_DICT_URL = 'https://raw.githubusercontent.com/EDT-Pages/EDT.min.js/Snippets/字典.json';
+		const UUID_SNIPPETS_JS_URL = '/assets/snippets/edt.min.js';
+		const UUID_SNIPPETS_DICT_URL = '/assets/snippets/dictionary.json';
 
 		let uuidEasterClickCount = 0;
 		let uuidEasterLastClickAt = 0;
@@ -42009,7 +42009,7 @@
 				countryMap: 'socks5CountryMap',
 				verificationStatus: 'socks5VerificationStatus',
 				verificationTimeouts: 'socks5VerificationTimeouts',
-				url: 'https://raw.githubusercontent.com/EDT-Pages/Proxy-List/main/data/socks5.json',
+				url: '/assets/proxy-list/data/socks5.json',
 				description: 'SOCKS5列表',
 				inputId: 'socks5Addr',
 				abortController: null,
@@ -42025,7 +42025,7 @@
 				countryMap: 'httpCountryMap',
 				verificationStatus: 'httpVerificationStatus',
 				verificationTimeouts: 'httpVerificationTimeouts',
-				url: 'https://raw.githubusercontent.com/EDT-Pages/Proxy-List/main/data/http.json',
+				url: '/assets/proxy-list/data/http.json',
 				description: 'HTTP列表',
 				inputId: 'httpAddr',
 				abortController: null,
@@ -42041,7 +42041,7 @@
 				countryMap: 'httpsCountryMap',
 				verificationStatus: 'httpsVerificationStatus',
 				verificationTimeouts: 'httpsVerificationTimeouts',
-				url: 'https://raw.githubusercontent.com/EDT-Pages/Proxy-List/main/data/https.json',
+				url: '/assets/proxy-list/data/https.json',
 				description: 'HTTPS列表',
 				inputId: 'httpsAddr',
 				abortController: null,
