@@ -633,6 +633,19 @@ if ws_helper_start >= ws_enqueue_start:
     raise SystemExit("WebSocket snapshot helper must be declared before the message handler")
 
 
+# Enforce the upload coalescing interval against the live queue implementation.
+ws_upload_timer_old = """drainTimer = setTimeout(() => {
+\t\t\t\tdrainTimer = null;
+\t\t\t\tdrain();
+\t\t\t}, 4);"""
+ws_upload_timer_new = ws_upload_timer_old.replace("}, 4);", "}, 1);")
+if ws_upload_timer_old in source:
+    if source.count(ws_upload_timer_old) != 1:
+        raise SystemExit("Expected exactly one 4 ms WebSocket upload timer")
+    source = source.replace(ws_upload_timer_old, ws_upload_timer_new, 1)
+elif source.count(ws_upload_timer_new) != 1:
+    raise SystemExit("Cannot verify the 1 ms WebSocket upload timer")
+
 path.write_text(source, encoding="utf-8")
 print("WebSocket transport, 1 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
 
