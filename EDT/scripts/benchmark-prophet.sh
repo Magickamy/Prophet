@@ -35,7 +35,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 dd if=/dev/zero of=/tmp/prophet-upload.bin bs=1M count=2 status=none
-dd if=/dev/zero of=/tmp/prophet-probe-upload.bin bs=256K count=1 status=none
+dd if=/dev/zero of=/tmp/prophet-probe-upload.bin bs=512K count=1 status=none
 cat > /tmp/prophet-xray.json <<JSON
 {"log":{"loglevel":"info"},"inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":false}}],"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"$HOST","port":443,"users":[{"id":"$UUID","encryption":"none"}]}]},"streamSettings":{"network":"ws","security":"tls","tlsSettings":{"serverName":"$HOST","alpn":["http/1.1"]},"wsSettings":{"path":"/members/=","headers":{"Host":"$HOST"}}}}]}
 JSON
