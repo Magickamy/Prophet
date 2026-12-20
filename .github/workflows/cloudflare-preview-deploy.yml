@@ -85,7 +85,7 @@ jobs:
             --project-name=dark \
             --branch="$PREVIEW_BRANCH" \
             --commit-dirty=true 2>&1 | tee /tmp/pages-preview-deploy.log
-          URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.dark-dcg\\.pages\\.dev' /tmp/pages-preview-deploy.log | tail -n1 || true)"
+          URL="$(grep -Eo 'https://[A-Za-z0-9.-]+[.]dark-dcg[.]pages[.]dev' /tmp/pages-preview-deploy.log | tail -n1 || true)"
           if [[ -z "$URL" ]]; then
             echo "Could not extract the Preview URL from Wrangler output." >&2
             exit 1
