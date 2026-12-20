@@ -473,14 +473,12 @@ ws_progress_block = """\tconst WS诊断快照阈值 = 512 * 1024;
 if ws_progress_marker not in source:
     source = source.replace(ws_enqueue_new, ws_enqueue_new + "\n\n" + ws_progress_block, 1)
 
-ws_progress_call = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
-\t\tconst nextBytes = WS显式队列字节 + chunkSize;"""
+ws_progress_call = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);"""
 ws_progress_call_new = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
 \t\tif (WS诊断日志打印 && WS接收统计.bytes - WS诊断已快照字节 >= WS诊断快照阈值) {
 \t\t\tWS诊断已快照字节 = Math.floor(WS接收统计.bytes / WS诊断快照阈值) * WS诊断快照阈值;
 \t\t\t保存WS诊断快照('progress');
-\t\t}
-\t\tconst nextBytes = WS显式队列字节 + chunkSize;"""
+\t\t}"""
 if ws_progress_call_new not in source:
     if ws_progress_call not in source:
         raise SystemExit("Cannot locate WebSocket snapshot trigger")
