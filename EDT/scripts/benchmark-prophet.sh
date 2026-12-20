@@ -45,7 +45,8 @@ cleanup() {
   kill "$PID" 2>/dev/null || true
   wait "$PID" 2>/dev/null || true
   if [[ -f /tmp/prophet-xray.log ]]; then
-    sed "s/$UUID/[REDACTED]/g" /tmp/prophet-xray.log | tail -n 100 > "$LOG"
+    printf '\n=== Xray runtime log (UUID redacted; last 100 lines) ===\n' >> "$LOG"
+    sed "s/$UUID/[REDACTED]/g" /tmp/prophet-xray.log | tail -n 100 >> "$LOG"
   fi
 }
 trap cleanup EXIT
@@ -140,8 +141,4 @@ for round in $(seq 1 "$ROUNDS"); do
   record_measurement proxy upload "https://speed.cloudflare.com/__up" /tmp/prophet-upload.bin
 done
 
-echo "=== Xray runtime log (UUID redacted; last 100 lines) ===" | tee -a "$LOG"
-if [[ -f /tmp/prophet-xray.log ]]; then
-  sed "s/$UUID/[REDACTED]/g" /tmp/prophet-xray.log | tail -n 100 | tee -a "$LOG"
-fi
 echo "Diagnostic benchmark completed; probe and transfer failures remain in JSONL." | tee -a "$LOG"
