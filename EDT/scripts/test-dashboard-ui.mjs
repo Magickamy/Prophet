@@ -44,3 +44,8 @@ test('dashboard stylesheet has balanced braces', () => {
   }
   assert.equal(depth, 0, 'unclosed CSS block');
 });
+
+test('version checker reads the latest Worker source from this repository', () => {
+  assert.match(html, /WORKER_VERSION_SOURCE_URL\s*=\s*['"]https:\/\/raw\.githubusercontent\.com\/Magickamy\/Prophet\/main\/_worker\.js['"]/);
+  assert.doesNotMatch(html, /WORKER_VERSION_SOURCE_URL\s*=\s*['"]https:\/\/raw\.githubusercontent\.com\/cmliu\/edgetunnel\/main\/_worker\.js['"]/);
+});
