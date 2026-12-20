@@ -61,9 +61,6 @@ jobs:
           set -euo pipefail
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" \
-            --git-dir=target.git push --force origin-placeholder \
-            "https://github.com/${GITHUB_REPOSITORY}.git" 2>/dev/null || true
-          git -c http.extraheader="AUTHORIZATION: basic $auth" \
             --git-dir=target.git push --force \
             "https://github.com/${GITHUB_REPOSITORY}.git" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
