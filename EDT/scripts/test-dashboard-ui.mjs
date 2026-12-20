@@ -49,3 +49,11 @@ test('version checker reads the latest Worker source from this repository', () =
   assert.match(html, /WORKER_VERSION_SOURCE_URL\s*=\s*['"]https:\/\/raw\.githubusercontent\.com\/Magickamy\/Prophet\/main\/_worker\.js['"]/);
   assert.doesNotMatch(html, /WORKER_VERSION_SOURCE_URL\s*=\s*['"]https:\/\/raw\.githubusercontent\.com\/cmliu\/edgetunnel\/main\/_worker\.js['"]/);
 });
+
+test('dashboard interaction script is outside inert HTML templates', () => {
+  const scriptAt = html.lastIndexOf('<script src="/admin/dashboard-theme.js');
+  const templateEnd = html.lastIndexOf('</template>');
+  const bodyEnd = html.lastIndexOf('</body>');
+  assert.ok(scriptAt > templateEnd, 'dashboard script must be outside inert templates');
+  assert.ok(scriptAt < bodyEnd, 'dashboard script must execute before the final body close');
+});
