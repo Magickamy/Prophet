@@ -8,6 +8,7 @@ on:
     paths:
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
       - ".github/workflows/validate-worker.yml"
   pull_request:
