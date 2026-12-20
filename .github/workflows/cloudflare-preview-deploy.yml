@@ -1,0 +1,110 @@
+name: Cloudflare Preview Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Candidate branch or commit to deploy"
+        required: true
+        type: string
+        default: "perf/ws-upload-coalesce-1ms"
+      preview_branch:
+        description: "Cloudflare Pages preview branch alias (not main)"
+        required: true
+        type: string
+        default: "preview-1ms"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    name: Validate and deploy isolated Pages preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout candidate source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 1
+
+      - name: Validate candidate and preview target
+        id: source
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          PREVIEW_BRANCH: ${{ inputs.preview_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REF" != "main" ]] || { echo "Refusing to deploy main through the preview workflow." >&2; exit 1; }
+          [[ "$PREVIEW_BRANCH" =~ ^[a-z0-9][a-z0-9-]{0,27}$ ]] || { echo "Preview branch must be 1-28 lowercase letters, digits, or hyphens." >&2; exit 1; }
+          [[ "$PREVIEW_BRANCH" != "main" ]] || { echo "Preview branch cannot be main." >&2; exit 1; }
+          test -s _worker.js || { echo "Candidate _worker.js is missing." >&2; exit 1; }
+          node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-websocket-transport.mjs EDT/scripts/test-upload-pipeline.mjs
+          python3 EDT/scripts/test-speed-test-routing.py
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "preview_branch=$PREVIEW_BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Check Cloudflare deployment credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "Missing repository secret CF_API_TOKEN." >&2; exit 1; }
+          test -n "$CF_ACCOUNT_ID" || { echo "Missing repository secret CF_ACCOUNT_ID." >&2; exit 1; }
+
+      - name: Prepare exact candidate Worker package
+        run: |
+          set -euo pipefail
+          mkdir -p cloudflare-preview
+          cp _worker.js cloudflare-preview/_worker.js
+          cmp _worker.js cloudflare-preview/_worker.js
+          sha256sum cloudflare-preview/_worker.js
+
+      - name: Install Wrangler
+        run: timeout 120s npm install --global wrangler@4
+
+      - name: Deploy candidate to Pages Preview only
+        id: deploy
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          PREVIEW_BRANCH: ${{ steps.source.outputs.preview_branch }}
+        run: |
+          set -euo pipefail
+          timeout 180s wrangler pages deploy ./cloudflare-preview \
+            --project-name=dark \
+            --branch="$PREVIEW_BRANCH" \
+            --commit-dirty=true 2>&1 | tee /tmp/pages-preview-deploy.log
+          URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.dark-dcg\\.pages\\.dev' /tmp/pages-preview-deploy.log | tail -n1 || true)"
+          if [[ -z "$URL" ]]; then
+            echo "Could not extract the Preview URL from Wrangler output." >&2
+            exit 1
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Preview deployment summary
+        if: always()
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+          PREVIEW_BRANCH: ${{ steps.source.outputs.preview_branch }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          {
+            echo "### Cloudflare Pages Preview"
+            echo "- Source ref: $SOURCE_REF"
+            echo "- Source commit: ${SOURCE_SHA:-not validated}"
+            echo "- Preview branch: ${PREVIEW_BRANCH:-not validated}"
+            echo "- Preview URL: ${PREVIEW_URL:-not deployed}"
+            echo "- Production branch and deployment: untouched"
+          } >> "$GITHUB_STEP_SUMMARY"
