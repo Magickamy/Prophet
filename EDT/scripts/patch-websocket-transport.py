@@ -634,17 +634,19 @@ if ws_helper_start >= ws_enqueue_start:
 
 
 # Enforce the upload coalescing interval against the live queue implementation.
-ws_upload_timer_old = """drainTimer = setTimeout(() => {
-\t\t\t\tdrainTimer = null;
-\t\t\t\tdrain();
-\t\t\t}, 4);"""
-ws_upload_timer_new = ws_upload_timer_old.replace("}, 4);", "}, 1);")
-if ws_upload_timer_old in source:
-    if source.count(ws_upload_timer_old) != 1:
-        raise SystemExit("Expected exactly one 4 ms WebSocket upload timer")
-    source = source.replace(ws_upload_timer_old, ws_upload_timer_new, 1)
-elif source.count(ws_upload_timer_new) != 1:
-    raise SystemExit("Cannot verify the 1 ms WebSocket upload timer")
+ws_upload_timer_marker = "drainTimer = setTimeout(() => {"
+if source.count(ws_upload_timer_marker) != 1:
+    raise SystemExit("Expected exactly one WebSocket upload drain timer")
+ws_upload_timer_start = source.find(ws_upload_timer_marker)
+ws_upload_timer_close = source.find(");", ws_upload_timer_start)
+ws_upload_timer_brace = source.rfind("},", ws_upload_timer_start, ws_upload_timer_close)
+if ws_upload_timer_close < 0 or ws_upload_timer_brace < 0:
+    raise SystemExit("Cannot identify the WebSocket upload drain timer delay")
+ws_upload_timer_delay = source[ws_upload_timer_brace + 2:ws_upload_timer_close].strip()
+if ws_upload_timer_delay not in ("1", "4"):
+    raise SystemExit("Unexpected WebSocket upload drain timer delay: " + ws_upload_timer_delay)
+if ws_upload_timer_delay == "4":
+    source = source[:ws_upload_timer_brace + 2] + " 1" + source[ws_upload_timer_close:]
 
 path.write_text(source, encoding="utf-8")
 print("WebSocket transport, 1 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
