@@ -94,6 +94,7 @@ jobs:
             release-assets/_worker.js \
             release-assets/worker-source.gz.b64 \
             --title "Cloudflare Production $VERSION" \
+            --target "$SOURCE_SHA" \
             --notes-file /tmp/release-notes.md
 
       - name: Download the published deployment artifact
