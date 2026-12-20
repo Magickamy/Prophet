@@ -27,7 +27,7 @@ jobs:
       name: github-pages
       url: \${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Configure Git for SHA-256 repositories
+      - name: Configure Git for SHA-1 repositories
         run: git config --global init.defaultObjectFormat sha1
 
       - name: Checkout
@@ -35,6 +35,8 @@ jobs:
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload EDT site
         uses: actions/upload-pages-artifact@v4
