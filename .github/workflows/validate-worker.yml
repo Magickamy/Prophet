@@ -99,7 +99,7 @@ jobs:
         env:
           PROPHET_UUID: ${{ secrets.PROPHET_UUID }}
           BENCH_BYTES: "3000000"
-          BENCH_ROUNDS: "2"
+          BENCH_ROUNDS: "3"
           BENCH_TIMEOUT: "18"
           BENCH_PROBE_TIMEOUT: "8"
         run: bash EDT/scripts/benchmark-prophet.sh logs/benchmark-latest.jsonl
