@@ -303,13 +303,11 @@ if clear_old in source:
 elif clear_new not in source:
     raise SystemExit("Cannot locate upload queue close notification")
 
-drain_current = source.slice(drain_start, enqueue_start)
-if (!drain_current.includes("const waitForNextEvent = () => new Promise(resolve => {")) {
-    if (!drain_current.includes("await writer.write(item.chunk)")) {
+drain_current = source[drain_start:enqueue_start]
+if "const waitForNextEvent = () => new Promise(resolve => {" not in drain_current:
+    if "await writer.write(item.chunk)" not in drain_current:
         raise SystemExit("Unexpected upload drain implementation; refusing unsafe replacement")
-    }
-    source = source.slice(0, drain_start) + drain_pipeline + source.slice(enqueue_start)
-}
+    source = source[:drain_start] + drain_pipeline + source[enqueue_start:]
 
 
 enqueue_old = "grain.收纳({ chunk, allowRetry, completions });"
