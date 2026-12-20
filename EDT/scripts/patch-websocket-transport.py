@@ -452,6 +452,42 @@ if ws_enqueue_new not in source:
         raise SystemExit("Cannot locate WebSocket frame metrics")
     source = source.replace(ws_enqueue_old, ws_enqueue_new, 1)
 
+# Persist progress snapshots while a WebSocket remains open. This makes short
+# Speedtest transfers observable even when the browser keeps the socket alive.
+ws_progress_marker = "const WS诊断快照阈值 = 512 * 1024;"
+ws_progress_block = """\tconst WS诊断快照阈值 = 512 * 1024;
+\tlet WS诊断已快照字节 = 0;
+\tconst 保存WS诊断快照 = (kind = 'progress') => {
+\t\tif (!WS诊断日志打印 || !env?.KV || typeof env.KV.put !== 'function' || !ctx?.waitUntil) return;
+\t\tconst timestamp = Date.now();
+\t\tconst diagnosticRecord = {
+\t\t\tkind,
+\t\t\t...WS接收统计,
+\t\t\tupload: 上行写入队列.统计(),
+\t\t\tdurationMs: timestamp - WS诊断开始时间,
+\t\t\ttimestamp
+\t\t};
+\t\tconst key = 'wsdiag:' + timestamp + ':' + crypto.randomUUID();
+\t\tctx.waitUntil(env.KV.put(key, JSON.stringify(diagnosticRecord), { expirationTtl: 600 }).catch(error => console.log('[WS诊断KV] ' + (error?.message || error))));
+\t};"""
+if ws_progress_marker not in source:
+    source = source.replace(ws_enqueue_new, ws_enqueue_new + "\n\n" + ws_progress_block, 1)
+
+ws_progress_call = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
+\t\tconst nextBytes = WS显式队列字节 + chunkSize;"""
+ws_progress_call_new = """\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
+\t\tif (WS诊断日志打印 && WS接收统计.bytes - WS诊断已快照字节 >= WS诊断快照阈值) {
+\t\t\tWS诊断已快照字节 = Math.floor(WS接收统计.bytes / WS诊断快照阈值) * WS诊断快照阈值;
+\t\t\t保存WS诊断快照('progress');
+\t\t}
+\t\tconst nextBytes = WS显式队列字节 + chunkSize;"""
+if ws_progress_call_new not in source:
+    if ws_progress_call not in source:
+        raise SystemExit("Cannot locate WebSocket snapshot trigger")
+    source = source.replace(ws_progress_call, ws_progress_call_new, 1)
+
+
+
 ws_task_old = """\t\tWS显式队列字节 = nextBytes;
 \t\tWS显式队列条目 = nextItems;
 \t\t追加WS显式传输任务(async () => {
