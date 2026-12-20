@@ -112,10 +112,10 @@ test("starts a second write when new data arrives while the first write is pendi
   };
 
   const queue = createQueue({ getWriter: () => writer });
-  queue.寫入(chunk(10));
+  queue.写入(chunk(10));
   await waitFor(() => started.length === 1, "first write did not start");
 
-  queue.寫入(chunk(11));
+  queue.写入(chunk(11));
   await waitFor(() => started.length === 2, "second write was not pipelined");
   assert.equal(maxActive, 2);
   assert.deepEqual(started, [10, 11]);
