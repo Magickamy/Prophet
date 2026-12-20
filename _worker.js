@@ -5,7 +5,8 @@ const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 =
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
-const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain低水位字节 = Math.max(4096, 下行Grain尾部阈值 * 12), 下行Grain最大等待轮次 = 4;
+const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain最大等待轮次 = 2;
+const WS发送积压高水位字节 = 8 * 1024 * 1024, WS发送积压低水位字节 = 4 * 1024 * 1024;
 let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
@@ -2552,6 +2553,14 @@ function formatIdentifier(arr, offset = 0) {
 }
 
 async function WebSocket发送并等待(webSocket, payload) {
+	if (typeof webSocket.bufferedAmount === 'number' && webSocket.bufferedAmount > WS发送积压高水位字节) {
+		const 开始等待时间 = Date.now();
+		while (webSocket.readyState === WebSocket.OPEN && webSocket.bufferedAmount > WS发送积压低水位字节) {
+			if (Date.now() - 开始等待时间 > 30000) throw new Error('WebSocket send buffer stalled for 30 seconds');
+			await new Promise(resolve => setTimeout(resolve, 1));
+		}
+		if (webSocket.readyState !== WebSocket.OPEN) throw new Error('WebSocket closed while waiting for send buffer');
+	}
 	const sendResult = webSocket.send(payload);
 	if (sendResult && typeof sendResult.then === 'function') await sendResult;
 }
@@ -2963,6 +2972,7 @@ function 创建下行Grain发送器(webSocket, headerData = null, isActive = nul
 			flush().catch(关闭活动连接);
 			return;
 		}
+		scheduledGeneration = generation;
 		flushTimer = setTimeout(() => {
 			flushTimer = null;
 			if (!当前发送器有效()) {
@@ -2974,7 +2984,7 @@ function 创建下行Grain发送器(webSocket, headerData = null, isActive = nul
 				flush().catch(关闭活动连接);
 				return;
 			}
-			if (waitRounds < 下行Grain最大等待轮次 && (generation !== scheduledGeneration || grain.字节数 < 下行Grain低水位字节)) {
+			if (waitRounds < 下行Grain最大等待轮次 && generation !== scheduledGeneration) {
 				waitRounds++;
 				scheduledGeneration = generation;
 				scheduleFlush();
