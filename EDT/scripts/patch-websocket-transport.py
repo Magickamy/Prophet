@@ -638,8 +638,8 @@ ws_upload_timer_marker = "drainTimer = setTimeout(() => {"
 if source.count(ws_upload_timer_marker) != 1:
     raise SystemExit("Expected exactly one WebSocket upload drain timer")
 ws_upload_timer_start = source.find(ws_upload_timer_marker)
-ws_upload_timer_close = source.find(");", ws_upload_timer_start)
-ws_upload_timer_brace = source.rfind("},", ws_upload_timer_start, ws_upload_timer_close)
+ws_upload_timer_brace = source.find("}, ", ws_upload_timer_start)
+ws_upload_timer_close = source.find(");", ws_upload_timer_brace)
 if ws_upload_timer_close < 0 or ws_upload_timer_brace < 0:
     raise SystemExit("Cannot identify the WebSocket upload drain timer delay")
 ws_upload_timer_delay = source[ws_upload_timer_brace + 2:ws_upload_timer_close].strip()
