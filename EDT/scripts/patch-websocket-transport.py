@@ -145,10 +145,10 @@ elif not (
 # Bounded two-write pipeline: preserve FIFO order and retry only failed writes.
 queue_state_old = "let activeCompletions = null;"
 queue_state_new = "let activeCompletions = null;\n\tlet drainWake = null;"
-if queue_state_old in source:
+if queue_state_new not in source:
+    if queue_state_old not in source:
+        raise SystemExit("Cannot locate upload queue active completion state")
     source = source.replace(queue_state_old, queue_state_new, 1)
-elif queue_state_new not in source:
-    raise SystemExit("Cannot locate upload queue active completion state")
 
 signal_old = """\tconst resolveIdle = () => {
 \t\tif (grain.字节数 || draining || !idleResolvers.length) return;
