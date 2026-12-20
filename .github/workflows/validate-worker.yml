@@ -30,7 +30,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
       - name: Configure Git for SHA-1 repositories
         run: git config --global init.defaultObjectFormat sha1
