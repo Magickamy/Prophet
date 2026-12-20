@@ -39,15 +39,42 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
+          cat > strip-workflows.py <<'PY'
+          import sys
+
+          src = sys.stdin.buffer
+          dst = sys.stdout.buffer
+
+          while True:
+              line = src.readline()
+              if not line:
+                  break
+              if line.startswith(b"data "):
+                  dst.write(line)
+                  count = int(line[5:].strip())
+                  payload = src.read(count)
+                  if len(payload) != count:
+                      raise SystemExit("Truncated fast-export data block")
+                  dst.write(payload)
+                  separator = src.read(1)
+                  if separator != b"\\n":
+                      raise SystemExit("Invalid fast-export data separator")
+                  dst.write(separator)
+                  continue
+              if (line.startswith((b"M ", b"D ", b"R ", b"C "))
+                      and b".github/workflows/" in line):
+                  continue
+              dst.write(line)
+          PY
           git init --bare --object-format=sha1 target.git
           git --git-dir=source.git fast-export --all --signed-tags=strip |
-            sed '/\.github\/workflows\//d' |
+            python3 strip-workflows.py |
             git --git-dir=target.git fast-import --quiet
           test "$(git --git-dir=target.git rev-parse --show-object-format)" = "sha1"
           git --git-dir=target.git fsck --full --no-reflogs
           git --git-dir=target.git rev-parse --verify refs/heads/main
-          if git --git-dir=target.git ls-tree -r --name-only refs/heads/main | grep -q '^\.github/workflows/'; then
-            echo "Workflow files must be restored separately with authorized GitHub API access."
+          if git --git-dir=target.git ls-tree -r --name-only refs/heads/main | grep -q '^\\.github/workflows/'; then
+            echo "Workflow paths remain after filtering."
             exit 1
           fi
           echo "Converted branch refs:"
