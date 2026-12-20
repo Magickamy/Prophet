@@ -51,5 +51,76 @@ if timer_index < 0:
 if not source[:timer_index].endswith("\t\tscheduledGeneration = generation;\n"):
     source = source[:timer_index] + "\t\tscheduledGeneration = generation;\n" + source[timer_index:]
 
+queue_old = """function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+\tconst grain = 创建Grain收纳器(上行合包目标字节);
+\tlet draining = false;
+\tlet closed = false;
+\tlet idleResolvers = [];
+\tlet activeCompletions = null;"""
+queue_new = """function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+\tconst grain = 创建Grain收纳器(上行合包目标字节);
+\tlet draining = false;
+\tlet closed = false;
+\tlet drainTimer = null;
+\tlet idleResolvers = [];
+\tlet activeCompletions = null;"""
+if queue_old in source:
+    source = source.replace(queue_old, queue_new, 1)
+elif queue_new not in source:
+    raise SystemExit("Cannot locate upload queue declaration")
+
+clear_old = """\tconst clear = (err = null) => {
+\t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"""
+clear_new = """\tconst clear = (err = null) => {
+\t\tif (drainTimer) {
+\t\t\tclearTimeout(drainTimer);
+\t\t\tdrainTimer = null;
+\t\t}
+\t\tconst closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);"""
+if clear_old in source:
+    source = source.replace(clear_old, clear_new, 1)
+elif clear_new not in source:
+    raise SystemExit("Cannot locate upload queue clear")
+
+drain_old = """\tconst drain = async () => {
+\t\tif (draining || closed) return;
+\t\tdraining = true;"""
+drain_new = """\tconst drain = async () => {
+\t\tif (draining || closed) return;
+\t\tif (drainTimer) {
+\t\t\tclearTimeout(drainTimer);
+\t\t\tdrainTimer = null;
+\t\t}
+\t\tdraining = true;"""
+if drain_old in source:
+    source = source.replace(drain_old, drain_new, 1)
+elif drain_new not in source:
+    raise SystemExit("Cannot locate upload queue drain")
+
+enqueue_old = """\t\tgrain.收纳({ chunk, allowRetry, completions });
+\t\tif (!draining) drain();
+\t\treturn waitForFlush ? completionPromise.then(() => true) : true;"""
+enqueue_new = """\t\tgrain.收纳({ chunk, allowRetry, completions });
+\t\tif (!draining) {
+\t\t\tconst 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;
+\t\t\tif (达到合包阈值) {
+\t\t\t\tif (drainTimer) {
+\t\t\t\t\tclearTimeout(drainTimer);
+\t\t\t\t\tdrainTimer = null;
+\t\t\t\t}
+\t\t\t\tdrain();
+\t\t\t} else if (!drainTimer) {
+\t\t\t\tdrainTimer = setTimeout(() => {
+\t\t\t\t\tdrainTimer = null;
+\t\t\t\t\tdrain();
+\t\t\t\t}, 1);
+\t\t\t}
+\t\t}
+\t\treturn waitForFlush ? completionPromise.then(() => true) : true;"""
+if enqueue_old in source:
+    source = source.replace(enqueue_old, enqueue_new, 1)
+elif enqueue_new not in source:
+    raise SystemExit("Cannot locate upload queue enqueue tail")
+
 path.write_text(source, encoding="utf-8")
-print("WebSocket transport patch applied; worker updated.")
+print("WebSocket transport and 1 ms upload coalescing patches applied.")
