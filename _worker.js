@@ -1,4 +1,4 @@
-const Version = '2026-12-20 19:03:11';
+const Version = '2026-12-21 00:45:00';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -2660,17 +2660,17 @@ function 创建Grain收纳器(容量, 复制合包结果 = false) {
 			字节数 += item.chunk.byteLength;
 			return true;
 		},
-		合包() {
+		合包(合包容量 = 容量) {
 			const first = 取出();
 			if (!first) return null;
 			const items = [first];
-			if (为空() || first.chunk.byteLength >= 容量) return { chunk: first.chunk, items };
+			if (为空() || first.chunk.byteLength >= 合包容量) return { chunk: first.chunk, items };
 
 			let totalBytes = first.chunk.byteLength;
 			let end = 头;
 			while (end < 队列.length) {
 				const nextBytes = totalBytes + 队列[end].chunk.byteLength;
-				if (nextBytes > 容量) break;
+				if (nextBytes > 合包容量) break;
 				totalBytes = nextBytes;
 				end++;
 			}
@@ -2777,6 +2777,22 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 
 function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
 	const grain = 创建Grain收纳器(上行合包目标字节);
+	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
+	const 合包最大等待毫秒 = 2;
+	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
+	const 更新合包目标 = (chunkBytes, now) => {
+		if (最近入队时间) {
+			const elapsed = Math.max(1, now - 最近入队时间);
+			const sampleRate = elapsed > 8 ? 0 : chunkBytes / elapsed;
+			入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.65 + sampleRate * 0.35 : sampleRate;
+		}
+		最近入队时间 = now;
+		const averageWriteMs = metrics.writeCount ? metrics.writeDurationMs / metrics.writeCount : 0;
+		if (averageWriteMs >= 8) 当前合包目标 = 合包目标最小字节;
+		else if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
+		else if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
+		else 当前合包目标 = 上行合包目标字节;
+	};
 	let draining = false;
 	let closed = false;
 	let drainTimer = null;
@@ -2823,7 +2839,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 
 	const bundle = () => {
-		const packed = grain.合包();
+		const packed = grain.合包(当前合包目标);
 		if (!packed) return null;
 		metrics.batches++;
 		metrics.batchBytes += packed.chunk.byteLength;
@@ -2992,6 +3008,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		if (!获取写入器() && !获取连接任务?.()) return false;
 		const chunk = 数据转Uint8Array(data);
 		if (!chunk.byteLength) return true;
+		更新合包目标(chunk.byteLength, Date.now());
 		const nextBytes = grain.字节数 + chunk.byteLength;
 		const nextItems = grain.条目数 + 1;
 		metrics.queuedBytes += chunk.byteLength;
@@ -3015,7 +3032,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		grain.收纳({ chunk, allowRetry, completions });
 		signalDrain();
 		if (!draining) {
-			const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;
+			const 达到合包阈值 = nextBytes >= 当前合包目标 || chunk.byteLength >= 当前合包目标;
 			if (达到合包阈值) {
 				if (drainTimer) {
 					clearTimeout(drainTimer);
@@ -3026,7 +3043,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				drainTimer = setTimeout(() => {
 					drainTimer = null;
 					drain();
-				}, 4);
+				}, 合包最大等待毫秒);
 			}
 		}
 		return waitForFlush ? completionPromise.then(() => true) : true;
