@@ -80,12 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           {
-            printf '%s\\n' "Cloudflare Pages production Worker release." ""
-            printf '%s\\n' "- Worker version: $VERSION"
-            printf '%s\\n' "- Source commit: $SOURCE_SHA"
-            printf '%s\\n' "- Deployment target: Pages project dark, production branch main"
-            printf '%s\\n' "- Transport: VLESS + WebSocket + TLS; WebSocket path: /members/="
-            printf '%s\\n' "- Deployment archive contains the exact validated _worker.js."
+            printf '%s\n' "Cloudflare Pages production Worker release." ""
+            printf '%s\n' "- Worker version: $VERSION"
+            printf '%s\n' "- Source commit: $SOURCE_SHA"
+            printf '%s\n' "- Deployment target: Pages project dark, production branch main"
+            printf '%s\n' "- Transport: VLESS + WebSocket + TLS; WebSocket path: /members/="
+            printf '%s\n' "- Deployment archive contains the exact validated _worker.js."
           } > /tmp/release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
