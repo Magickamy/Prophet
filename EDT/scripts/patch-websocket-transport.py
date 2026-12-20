@@ -523,3 +523,5 @@ path.write_text(source, encoding="utf-8")
 print("WebSocket transport, 4 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
 
 # Trigger the diagnostic validation workflow for this experiment branch.
+
+# Trigger a live diagnostic sample against the production WebSocket endpoint.
