@@ -58,3 +58,37 @@ jobs:
           git add _worker.js
           git commit -m "Improve WebSocket backpressure and downlink latency"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Install Xray benchmark client
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -fsSL --max-time 30 https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip -o /tmp/xray.zip
+          unzip -oq /tmp/xray.zip xray -d /tmp/xray-bin
+          echo "/tmp/xray-bin" >> "$GITHUB_PATH"
+      - name: Benchmark direct and tunneled throughput
+        if: github.event_name != 'pull_request'
+        env:
+          PROPHET_UUID: ${{ secrets.PROPHET_UUID }}
+          BENCH_BYTES: "3000000"
+          BENCH_ROUNDS: "2"
+        run: bash EDT/scripts/benchmark-prophet.sh logs/benchmark-latest.jsonl
+      - name: Persist benchmark history
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p logs
+          cat logs/benchmark-latest.jsonl >> logs/benchmark-history.jsonl
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add logs/benchmark-latest.jsonl logs/benchmark-history.jsonl
+          if ! git diff --cached --quiet; then
+            git commit -m "Record automatic Prophet speed benchmark"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Upload benchmark log
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: prophet-speed-benchmark-${{ github.run_number }}
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 90
