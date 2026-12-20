@@ -510,13 +510,68 @@ ws_close_intermediate = """\tserverSock.addEventListener('close', () => {
 \t\t\t}
 \t\t});
 \t});"""
-if ws_close_new not in source:
+ws_close_kv_marker = "const diagnosticRecord = { ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };"
+if ws_close_new not in source and ws_close_kv_marker not in source:
     if ws_close_intermediate in source:
         source = source.replace(ws_close_intermediate, ws_close_new, 1)
     elif ws_close_old in source:
         source = source.replace(ws_close_old, ws_close_new, 1)
     else:
         raise SystemExit("Cannot locate WebSocket close diagnostics")
+
+
+
+# Persist short-lived aggregate diagnostics in the existing KV namespace.
+# No payloads, destination hosts, client IPs, or UUIDs are stored.
+legacy_flag = "\t\tWS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;"
+if legacy_flag in source:
+    source = source.replace(legacy_flag, "", 1)
+
+ws_sig_old = "async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {"
+ws_sig_new = "async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env = null, ctx = null) {"
+if ws_sig_new not in source:
+    if ws_sig_old not in source:
+        raise SystemExit("Cannot pass environment context to WebSocket handler")
+    source = source.replace(ws_sig_old, ws_sig_new, 1)
+
+ws_call_old = "return await 处理WS请求(request, userID, url, 反代上下文);"
+ws_call_new = "return await 处理WS请求(request, userID, url, 反代上下文, env, ctx);"
+if ws_call_new not in source:
+    if ws_call_old not in source:
+        raise SystemExit("Cannot pass environment context from fetch handler")
+    source = source.replace(ws_call_old, ws_call_new, 1)
+
+ws_close_current = """\tserverSock.addEventListener('close', (event) => {
+\t\tcloseSocketQuietly(serverSock);
+\t\t收尾WS显式传输();
+\t\tconst close = { code: event.code, reason: event.reason, wasClean: event.wasClean };
+\t\tWS显式传输链.then(() => {
+\t\t\tconst upload = 上行写入队列.统计();
+\t\t\tif (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
+\t\t\t\tconsole.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间 }));
+\t\t\t}
+\t\t});
+\t});"""
+ws_close_kv = """\tserverSock.addEventListener('close', (event) => {
+\t\tcloseSocketQuietly(serverSock);
+\t\t收尾WS显式传输();
+\t\tconst close = { code: event.code, reason: String(event.reason || '').slice(0, 120), wasClean: event.wasClean };
+\t\tWS显式传输链.then(() => {
+\t\t\tconst upload = 上行写入队列.统计();
+\t\t\tif (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
+\t\t\t\tconst diagnosticRecord = { ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };
+\t\t\t\tconsole.log('[WS诊断] ' + JSON.stringify(diagnosticRecord));
+\t\t\t\tif (env?.KV && typeof env.KV.put === 'function' && ctx?.waitUntil) {
+\t\t\t\t\tconst key = 'wsdiag:' + diagnosticRecord.timestamp + ':' + crypto.randomUUID();
+\t\t\t\t\tctx.waitUntil(env.KV.put(key, JSON.stringify(diagnosticRecord), { expirationTtl: 600 }).catch(error => console.log('[WS诊断KV] ' + (error?.message || error))));
+\t\t\t\t}
+\t\t\t}
+\t\t});
+\t});"""
+if ws_close_kv not in source:
+    if ws_close_current not in source:
+        raise SystemExit("Cannot locate current WebSocket close diagnostics for KV persistence")
+    source = source.replace(ws_close_current, ws_close_kv, 1)
 
 
 path.write_text(source, encoding="utf-8")
