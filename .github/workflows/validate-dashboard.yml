@@ -1,0 +1,41 @@
+name: Validate Prophet dashboard
+
+on:
+  push:
+    branches:
+      - ui/prophet-liquid-dashboard
+    paths:
+      - "EDT/admin/index.html"
+      - "EDT/admin/dashboard-theme.css"
+      - "EDT/admin/dashboard-theme.js"
+      - "EDT/scripts/test-dashboard-ui.mjs"
+      - ".github/workflows/validate-dashboard.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "EDT/admin/index.html"
+      - "EDT/admin/dashboard-theme.css"
+      - "EDT/admin/dashboard-theme.js"
+      - "EDT/scripts/test-dashboard-ui.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prophet-dashboard-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Validate dashboard JavaScript
+        run: node --check EDT/admin/dashboard-theme.js
+      - name: Test preserved admin controls and dashboard features
+        run: node --test EDT/scripts/test-dashboard-ui.mjs
