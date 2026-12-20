@@ -61,6 +61,20 @@ jobs:
           git add _worker.js
           git commit -m "Improve WebSocket backpressure and downlink latency"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Package Worker source for direct Pages deployment
+        run: |
+          python3 - <<'PY'
+          import base64
+          import gzip
+          from pathlib import Path
+          source = Path("_worker.js").read_bytes()
+          compressed = gzip.compress(source, compresslevel=9, mtime=0)
+          output = Path("logs/worker-source.gz.b64")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(base64.b64encode(compressed).decode("ascii"), encoding="ascii")
+          print(f"Worker source: {len(source)} bytes; gzip: {len(compressed)} bytes")
+          PY
+
       - name: Install Xray benchmark client
         if: github.event_name != 'pull_request'
         run: |
@@ -84,7 +98,7 @@ jobs:
           cat logs/benchmark-latest.jsonl >> logs/benchmark-history.jsonl
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add logs/benchmark-latest.jsonl logs/benchmark-history.jsonl logs/xray-diagnostic.log
+          git add logs/benchmark-latest.jsonl logs/benchmark-history.jsonl logs/xray-diagnostic.log logs/worker-source.gz.b64
           if ! git diff --cached --quiet; then
             git commit -m "Record automatic Prophet speed benchmark"
             git push origin "HEAD:${GITHUB_REF_NAME}"
