@@ -341,150 +341,150 @@ elif source.count(speed_http_new) != 5:
 
 
 # Optional WebSocket upload diagnostics. Metrics are emitted only when DEBUG=1.
-metrics_state_old = "\\tlet activeCompletions = null;\\n\\tlet drainWake = null;"
-metrics_state_new = metrics_state_old + "\\n\\tconst metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };"
+metrics_state_old = "\tlet activeCompletions = null;\n\tlet drainWake = null;"
+metrics_state_new = metrics_state_old + "\n\tconst metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };"
 if metrics_state_new not in source:
     if metrics_state_old not in source:
         raise SystemExit("Cannot locate upload queue metrics state")
     source = source.replace(metrics_state_old, metrics_state_new, 1)
 
-bundle_old = "\\t\\tif (!packed) return null;\\n\\t\\tlet allowRetry = true;"
-bundle_new = "\\t\\tif (!packed) return null;\\n\\t\\tmetrics.batches++;\\n\\t\\tmetrics.batchBytes += packed.chunk.byteLength;\\n\\t\\tmetrics.maxBatchBytes = Math.max(metrics.maxBatchBytes, packed.chunk.byteLength);\\n\\t\\tlet allowRetry = true;"
+bundle_old = "\t\tif (!packed) return null;\n\t\tlet allowRetry = true;"
+bundle_new = "\t\tif (!packed) return null;\n\t\tmetrics.batches++;\n\t\tmetrics.batchBytes += packed.chunk.byteLength;\n\t\tmetrics.maxBatchBytes = Math.max(metrics.maxBatchBytes, packed.chunk.byteLength);\n\t\tlet allowRetry = true;"
 if bundle_new not in source:
     if bundle_old not in source:
         raise SystemExit("Cannot locate upload bundle metrics")
     source = source.replace(bundle_old, bundle_new, 1)
 
-write_start_old = "\\t\\tconst startWrite = item => {\\n\\t\\t\\tlet writePromise;"
-write_start_new = "\\t\\tconst startWrite = item => {\\n\\t\\t\\tconst writeStartedAt = Date.now();\\n\\t\\t\\tlet writePromise;"
+write_start_old = "\t\tconst startWrite = item => {\n\t\t\tlet writePromise;"
+write_start_new = "\t\tconst startWrite = item => {\n\t\t\tconst writeStartedAt = Date.now();\n\t\t\tlet writePromise;"
 if write_start_new not in source:
     if write_start_old not in source:
         raise SystemExit("Cannot locate upload write metrics start")
     source = source.replace(write_start_old, write_start_new, 1)
 
-write_promise_old = """\\t\\t\\t\\tpromise: writePromise.then(
-\\t\\t\\t\\t\\t() => ({ entry, ok: true }),
-\\t\\t\\t\\t\\terror => ({ entry, ok: false, error })
-\\t\\t\\t\\t)
-\\t\\t\\t};
-\\t\\t\\tpending.push(entry);
-\\t\\t\\tupdateActiveCompletions();"""
-write_promise_new = """\\t\\t\\t\\tpromise: writePromise.then(
-\\t\\t\\t\\t\\t() => {
-\\t\\t\\t\\t\\t\\tconst elapsed = Date.now() - writeStartedAt;
-\\t\\t\\t\\t\\t\\tmetrics.writeCount++;
-\\t\\t\\t\\t\\t\\tmetrics.writeDurationMs += elapsed;
-\\t\\t\\t\\t\\t\\tmetrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
-\\t\\t\\t\\t\\t\\treturn { entry, ok: true };
-\\t\\t\\t\\t\\t},
-\\t\\t\\t\\t\\terror => {
-\\t\\t\\t\\t\\t\\tconst elapsed = Date.now() - writeStartedAt;
-\\t\\t\\t\\t\\t\\tmetrics.writeCount++;
-\\t\\t\\t\\t\\t\\tmetrics.writeDurationMs += elapsed;
-\\t\\t\\t\\t\\t\\tmetrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
-\\t\\t\\t\\t\\t\\treturn { entry, ok: false, error };
-\\t\\t\\t\\t\\t}
-\\t\\t\\t\\t)
-\\t\\t\\t};
-\\t\\t\\tpending.push(entry);
-\\t\\t\\tmetrics.maxPendingWrites = Math.max(metrics.maxPendingWrites, pending.length);
-\\t\\t\\tupdateActiveCompletions();"""
+write_promise_old = """\t\t\t\tpromise: writePromise.then(
+\t\t\t\t\t() => ({ entry, ok: true }),
+\t\t\t\t\terror => ({ entry, ok: false, error })
+\t\t\t\t)
+\t\t\t};
+\t\t\tpending.push(entry);
+\t\t\tupdateActiveCompletions();"""
+write_promise_new = """\t\t\t\tpromise: writePromise.then(
+\t\t\t\t\t() => {
+\t\t\t\t\t\tconst elapsed = Date.now() - writeStartedAt;
+\t\t\t\t\t\tmetrics.writeCount++;
+\t\t\t\t\t\tmetrics.writeDurationMs += elapsed;
+\t\t\t\t\t\tmetrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+\t\t\t\t\t\treturn { entry, ok: true };
+\t\t\t\t\t},
+\t\t\t\t\terror => {
+\t\t\t\t\t\tconst elapsed = Date.now() - writeStartedAt;
+\t\t\t\t\t\tmetrics.writeCount++;
+\t\t\t\t\t\tmetrics.writeDurationMs += elapsed;
+\t\t\t\t\t\tmetrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+\t\t\t\t\t\treturn { entry, ok: false, error };
+\t\t\t\t\t}
+\t\t\t\t)
+\t\t\t};
+\t\t\tpending.push(entry);
+\t\t\tmetrics.maxPendingWrites = Math.max(metrics.maxPendingWrites, pending.length);
+\t\t\tupdateActiveCompletions();"""
 if write_promise_new not in source:
     if write_promise_old not in source:
         raise SystemExit("Cannot locate upload write metrics completion")
     source = source.replace(write_promise_old, write_promise_new, 1)
 
-retry_old = "\\t\\t\\t\\tawait 重试连接();"
-retry_new = "\\t\\t\\t\\tmetrics.retries++;\\n\\t\\t\\t\\tawait 重试连接();"
+retry_old = "\t\t\t\tawait 重试连接();"
+retry_new = "\t\t\t\tmetrics.retries++;\n\t\t\t\tawait 重试连接();"
 if retry_new not in source:
     if retry_old not in source:
         raise SystemExit("Cannot locate upload retry metrics")
     source = source.replace(retry_old, retry_new, 1)
 
-enqueue_old = "\\t\\tconst nextBytes = grain.字节数 + chunk.byteLength;\\n\\t\\tconst nextItems = grain.条目数 + 1;"
-enqueue_new = enqueue_old + "\\n\\t\\tmetrics.queuedBytes += chunk.byteLength;\\n\\t\\tmetrics.queuedChunks++;\\n\\t\\tmetrics.peakQueueBytes = Math.max(metrics.peakQueueBytes, nextBytes);\\n\\t\\tmetrics.peakQueueItems = Math.max(metrics.peakQueueItems, nextItems);"
+enqueue_old = "\t\tconst nextBytes = grain.字节数 + chunk.byteLength;\n\t\tconst nextItems = grain.条目数 + 1;"
+enqueue_new = enqueue_old + "\n\t\tmetrics.queuedBytes += chunk.byteLength;\n\t\tmetrics.queuedChunks++;\n\t\tmetrics.peakQueueBytes = Math.max(metrics.peakQueueBytes, nextBytes);\n\t\tmetrics.peakQueueItems = Math.max(metrics.peakQueueItems, nextItems);"
 if enqueue_new not in source:
     if enqueue_old not in source:
         raise SystemExit("Cannot locate upload enqueue metrics")
     source = source.replace(enqueue_old, enqueue_new, 1)
 
-stats_old = """\\t\\tasync 等待空() {
-\\t\\t\\tif (!grain.字节数 && !draining) return;
-\\t\\t\\tawait new Promise(resolve => idleResolvers.push(resolve));
-\\t\\t},
-\\t\\t清空() {"""
-stats_new = """\\t\\tasync 等待空() {
-\\t\\t\\tif (!grain.字节数 && !draining) return;
-\\t\\t\\tawait new Promise(resolve => idleResolvers.push(resolve));
-\\t\\t},
-\\t\\t统计() { return { ...metrics }; },
-\\t\\t清空() {"""
+stats_old = """\t\tasync 等待空() {
+\t\t\tif (!grain.字节数 && !draining) return;
+\t\t\tawait new Promise(resolve => idleResolvers.push(resolve));
+\t\t},
+\t\t清空() {"""
+stats_new = """\t\tasync 等待空() {
+\t\t\tif (!grain.字节数 && !draining) return;
+\t\t\tawait new Promise(resolve => idleResolvers.push(resolve));
+\t\t},
+\t\t统计() { return { ...metrics }; },
+\t\t清空() {"""
 if stats_new not in source:
     if stats_old not in source:
         raise SystemExit("Cannot expose upload queue metrics")
     source = source.replace(stats_old, stats_new, 1)
 
-ws_stats_old = "\\tlet WS显式队列字节 = 0, WS显式队列条目 = 0;"
-ws_stats_new = ws_stats_old + "\\n\\tconst WS诊断开始时间 = Date.now();\\n\\tconst WS接收统计 = { frames: 0, bytes: 0, maxFrameBytes: 0, peakQueuedBytes: 0, peakQueuedFrames: 0, queueWaitMs: 0, maxQueueWaitMs: 0, processingMs: 0, maxProcessingMs: 0 };"
+ws_stats_old = "\tlet WS显式队列字节 = 0, WS显式队列条目 = 0;"
+ws_stats_new = ws_stats_old + "\n\tconst WS诊断开始时间 = Date.now();\n\tconst WS接收统计 = { frames: 0, bytes: 0, maxFrameBytes: 0, peakQueuedBytes: 0, peakQueuedFrames: 0, queueWaitMs: 0, maxQueueWaitMs: 0, processingMs: 0, maxProcessingMs: 0 };"
 if ws_stats_new not in source:
     if ws_stats_old not in source:
         raise SystemExit("Cannot locate WebSocket receive metrics")
     source = source.replace(ws_stats_old, ws_stats_new, 1)
 
-ws_enqueue_old = "\\t\\tconst chunkSize = Math.max(0, 有效数据长度(data));\\n\\t\\tconst nextBytes = WS显式队列字节 + chunkSize;"
-ws_enqueue_new = ws_enqueue_old + "\\n\\t\\tWS接收统计.frames++;\\n\\t\\tWS接收统计.bytes += chunkSize;\\n\\t\\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);"
+ws_enqueue_old = "\t\tconst chunkSize = Math.max(0, 有效数据长度(data));\n\t\tconst nextBytes = WS显式队列字节 + chunkSize;"
+ws_enqueue_new = ws_enqueue_old + "\n\t\tWS接收统计.frames++;\n\t\tWS接收统计.bytes += chunkSize;\n\t\tWS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);"
 if ws_enqueue_new not in source:
     if ws_enqueue_old not in source:
         raise SystemExit("Cannot locate WebSocket frame metrics")
     source = source.replace(ws_enqueue_old, ws_enqueue_new, 1)
 
-ws_task_old = """\\t\\tWS显式队列字节 = nextBytes;
-\\t\\tWS显式队列条目 = nextItems;
-\\t\\t追加WS显式传输任务(async () => {
-\\t\\t\\tWS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
-\\t\\t\\tWS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
-\\t\\t\\tif (WS显式传输失败) return;
-\\t\\t\\tawait 处理WS入站数据(data);
-\\t\\t});"""
-ws_task_new = """\\t\\tWS显式队列字节 = nextBytes;
-\\t\\tWS显式队列条目 = nextItems;
-\\t\\tWS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
-\\t\\tWS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
-\\t\\tconst enqueuedAt = Date.now();
-\\t\\t追加WS显式传输任务(async () => {
-\\t\\t\\tconst queueWait = Date.now() - enqueuedAt;
-\\t\\t\\tWS接收统计.queueWaitMs += queueWait;
-\\t\\t\\tWS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
-\\t\\t\\tWS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
-\\t\\t\\tWS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
-\\t\\t\\tif (WS显式传输失败) return;
-\\t\\t\\tconst processingStartedAt = Date.now();
-\\t\\t\\ttry { await 处理WS入站数据(data); }
-\\t\\t\\tfinally {
-\\t\\t\\t\\tconst elapsed = Date.now() - processingStartedAt;
-\\t\\t\\t\\tWS接收统计.processingMs += elapsed;
-\\t\\t\\t\\tWS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
-\\t\\t\\t}
-\\t\\t});"""
+ws_task_old = """\t\tWS显式队列字节 = nextBytes;
+\t\tWS显式队列条目 = nextItems;
+\t\t追加WS显式传输任务(async () => {
+\t\t\tWS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
+\t\t\tWS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
+\t\t\tif (WS显式传输失败) return;
+\t\t\tawait 处理WS入站数据(data);
+\t\t});"""
+ws_task_new = """\t\tWS显式队列字节 = nextBytes;
+\t\tWS显式队列条目 = nextItems;
+\t\tWS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
+\t\tWS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
+\t\tconst enqueuedAt = Date.now();
+\t\t追加WS显式传输任务(async () => {
+\t\t\tconst queueWait = Date.now() - enqueuedAt;
+\t\t\tWS接收统计.queueWaitMs += queueWait;
+\t\t\tWS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
+\t\t\tWS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
+\t\t\tWS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
+\t\t\tif (WS显式传输失败) return;
+\t\t\tconst processingStartedAt = Date.now();
+\t\t\ttry { await 处理WS入站数据(data); }
+\t\t\tfinally {
+\t\t\t\tconst elapsed = Date.now() - processingStartedAt;
+\t\t\t\tWS接收统计.processingMs += elapsed;
+\t\t\t\tWS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+\t\t\t}
+\t\t});"""
 if ws_task_new not in source:
     if ws_task_old not in source:
         raise SystemExit("Cannot locate WebSocket task metrics")
     source = source.replace(ws_task_old, ws_task_new, 1)
 
-ws_close_old = """\\tserverSock.addEventListener('close', () => {
-\\t\\tcloseSocketQuietly(serverSock);
-\\t\\t收尾WS显式传输();
-\\t});"""
-ws_close_new = """\\tserverSock.addEventListener('close', () => {
-\\t\\tcloseSocketQuietly(serverSock);
-\\t\\t收尾WS显式传输();
-\\t\\tWS显式传输链.then(() => {
-\\t\\t\\tconst upload = 上行写入队列.统计();
-\\t\\t\\tif (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32) {
-\\t\\t\\t\\tlog('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
-\\t\\t\\t}
-\\t\\t});
-\\t});"""
+ws_close_old = """\tserverSock.addEventListener('close', () => {
+\t\tcloseSocketQuietly(serverSock);
+\t\t收尾WS显式传输();
+\t});"""
+ws_close_new = """\tserverSock.addEventListener('close', () => {
+\t\tcloseSocketQuietly(serverSock);
+\t\t收尾WS显式传输();
+\t\tWS显式传输链.then(() => {
+\t\t\tconst upload = 上行写入队列.统计();
+\t\t\tif (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32) {
+\t\t\t\tlog('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
+\t\t\t}
+\t\t});
+\t});"""
 if ws_close_new not in source:
     if ws_close_old not in source:
         raise SystemExit("Cannot locate WebSocket close diagnostics")
