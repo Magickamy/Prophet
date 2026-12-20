@@ -164,10 +164,10 @@ signal_new = signal_old + """
 \t\tdrainWake = null;
 \t\twake();
 \t};"""
-if signal_old in source:
+if signal_new not in source:
+    if signal_old not in source:
+        raise SystemExit("Cannot locate upload queue idle resolver")
     source = source.replace(signal_old, signal_new, 1)
-elif signal_new not in source:
-    raise SystemExit("Cannot locate upload queue idle resolver")
 
 drain_pipeline = """\tconst drain = async () => {
 \t\tif (draining || closed) return;
