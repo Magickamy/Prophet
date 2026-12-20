@@ -70,6 +70,7 @@ jobs:
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
       - name: Commit and push validated Worker
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           if git diff --quiet -- _worker.js; then
