@@ -83,7 +83,7 @@ jobs:
             echo "Cloudflare Pages production Worker release."
             echo
             echo "- Worker version: `$VERSION`"
-            echo "- Source commit: `${GITHUB_SHA}`"
+            echo "- Source commit: `$(git rev-parse HEAD)`"
             echo "- Deployment target: Pages project `dark`, production branch `main`"
             echo "- Transport remains VLESS + WebSocket + TLS; WebSocket path: `/members/=`."
             echo "- The deployment archive contains the exact validated `_worker.js`."
