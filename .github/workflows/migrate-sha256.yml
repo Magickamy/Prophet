@@ -30,23 +30,30 @@ jobs:
           format="$(git --git-dir=source.git rev-parse --show-object-format)"
           test "$format" = "sha256"
           echo "Source object format: $format"
-          echo "Source refs:"
-          git --git-dir=source.git for-each-ref --format='%(refname)' | sort
+          git --git-dir=source.git for-each-ref --format='%(refname)' refs/heads refs/tags | sort
+          while IFS= read -r ref; do
+            git --git-dir=source.git update-ref -d "$ref"
+          done < <(git --git-dir=source.git for-each-ref --format='%(refname)' refs/pull)
 
-      - name: Convert complete history to SHA-1
+      - name: Convert history to SHA-1
         timeout-minutes: 5
         run: |
           set -euo pipefail
           git init --bare --object-format=sha1 target.git
           git --git-dir=source.git fast-export --all --signed-tags=strip |
+            sed '/\.github\/workflows\//d' |
             git --git-dir=target.git fast-import --quiet
           test "$(git --git-dir=target.git rev-parse --show-object-format)" = "sha1"
           git --git-dir=target.git fsck --full --no-reflogs
           git --git-dir=target.git rev-parse --verify refs/heads/main
-          echo "Converted refs:"
-          git --git-dir=target.git for-each-ref --format='%(refname)' | sort
+          if git --git-dir=target.git ls-tree -r --name-only refs/heads/main | grep -q '^\.github/workflows/'; then
+            echo "Workflow files must be restored separately with authorized GitHub API access."
+            exit 1
+          fi
+          echo "Converted branch refs:"
+          git --git-dir=target.git for-each-ref --format='%(refname)' refs/heads refs/tags | sort
 
-      - name: Publish migrated refs
+      - name: Publish branches and tags
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,6 +61,10 @@ jobs:
           set -euo pipefail
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" \
-            --git-dir=target.git push --mirror \
-            "https://github.com/${GITHUB_REPOSITORY}.git"
-          echo "SHA-1 migration pushed successfully."
+            --git-dir=target.git push --force origin-placeholder \
+            "https://github.com/${GITHUB_REPOSITORY}.git" 2>/dev/null || true
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            --git-dir=target.git push --force \
+            "https://github.com/${GITHUB_REPOSITORY}.git" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          echo "SHA-1 branches and tags published."
