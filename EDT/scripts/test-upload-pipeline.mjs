@@ -12,7 +12,7 @@ function extractFunction(startMarker, endMarker) {
   assert.notEqual(start, -1, "missing function: " + startMarker);
   const end = workerSource.indexOf(endMarker, start);
   assert.notEqual(end, -1, "missing function boundary: " + startMarker);
-  return workerSource.slice(start, end + 2);
+  return workerSource.slice(start, end);
 }
 
 const grainSource = extractFunction(
