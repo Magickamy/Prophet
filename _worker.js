@@ -2726,6 +2726,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	const grain = 创建Grain收纳器(上行合包目标字节);
 	let draining = false;
 	let closed = false;
+	let drainTimer = null;
 	let idleResolvers = [];
 	let activeCompletions = null;
 
@@ -2745,6 +2746,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 
 	const clear = (err = null) => {
+		if (drainTimer) {
+			clearTimeout(drainTimer);
+			drainTimer = null;
+		}
 		const closeErr = err || (closed ? new Error(`${名称}: queue closed`) : null);
 		if (closeErr) {
 			grain.清空(item => settleCompletions(item.completions, closeErr));
@@ -2776,6 +2781,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 
 	const drain = async () => {
 		if (draining || closed) return;
+		if (drainTimer) {
+			clearTimeout(drainTimer);
+			drainTimer = null;
+		}
 		draining = true;
 		try {
 			for (; ;) {
@@ -2844,7 +2853,21 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			completionPromise = new Promise((resolve, reject) => completions.push({ resolve, reject }));
 		}
 		grain.收纳({ chunk, allowRetry, completions });
-		if (!draining) drain();
+		if (!draining) {
+			const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;
+			if (达到合包阈值) {
+				if (drainTimer) {
+					clearTimeout(drainTimer);
+					drainTimer = null;
+				}
+				drain();
+			} else if (!drainTimer) {
+				drainTimer = setTimeout(() => {
+					drainTimer = null;
+					drain();
+				}, 1);
+			}
+		}
 		return waitForFlush ? completionPromise.then(() => true) : true;
 	};
 
