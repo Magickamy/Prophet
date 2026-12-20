@@ -56,10 +56,6 @@ jobs:
                   if len(payload) != count:
                       raise SystemExit("Truncated fast-export data block")
                   dst.write(payload)
-                  separator = src.read(1)
-                  if separator != b"\n":
-                      raise SystemExit("Invalid fast-export data separator")
-                  dst.write(separator)
                   continue
               if (line.startswith((b"M ", b"D ", b"R ", b"C "))
                       and b".github/workflows/" in line):
