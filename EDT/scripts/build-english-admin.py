@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Batched Chinese-to-English localization builder for EDT admin."""
+"""Build a compact English dictionary for visible EDT admin UI text."""
 import html
 import json
 import re
@@ -14,9 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "admin" / "index.html"
 DICT = ROOT / "admin" / "language-en.json"
 RUNTIME = ROOT / "admin" / "language-en.js"
+
 HAN = re.compile(r"[\u3400-\u9fff]")
 SPACE = re.compile(r"\s+")
 DELIM = "EDTZXQSEGMENT20261220ZXQ"
+UI_CONTEXT = re.compile(
+    r"(?:showToast|alert\s*\(|confirm\s*\(|prompt\s*\(|textContent|innerHTML|innerText|"
+    r"setAttribute\s*\(|document\.title|\.value\s*=|\.placeholder\s*=|\.title\s*=|"
+    r"aria-label|new Error|throw new Error|statusText|loadingText|emptyText)",
+    re.I,
+)
 PROTECTED = re.compile(
     r"(?i)\b(PROXYIP|Cloudflare|Workers|Pages|ECH|SNI|ALPN|XHTTP|gRPC|UUID|TOKEN|"
     r"API|IPv4|IPv6|DNS|TLS|HTTP|HTTPS|SOCKS5|TCP|UDP|XUDP|WebSocket|Shadowsocks|"
@@ -54,7 +61,7 @@ class VisibleText(HTMLParser):
 
     def add(self, value):
         value = clean(value)
-        if HAN.search(value) and 1 < len(value) <= 240:
+        if HAN.search(value) and 1 < len(value) <= 260:
             self.values.add(value)
 
 
@@ -62,31 +69,37 @@ def extract(source):
     parser = VisibleText()
     parser.feed(source)
     values = set(parser.values)
+
+    # Keep JavaScript phrases only when nearby code uses them as UI text.
     scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script\s*>", source, re.I)
     patterns = [
-        r'"((?:\\.|[^"\\]){2,240})"',
-        r"'((?:\\.|[^'\\]){2,240})'",
-        r"\`((?:\\.|[^\`\\]){2,300})\`",
+        r'"((?:\\.|[^"\\]){2,260})"',
+        r"'((?:\\.|[^'\\]){2,260})'",
+        r"\`((?:\\.|[^\`\\]){2,320})\`",
     ]
     for code in scripts:
-        literals = []
         for pattern in patterns:
-            literals.extend(m.group(1) for m in re.finditer(pattern, code))
-        for raw in literals:
-            raw = raw.replace(r"\n", " ").replace(r"\t", " ")
-            parts = re.split(r"\$\{[\s\S]*?\}", raw)
-            for part in parts:
-                part = clean(part)
-                if HAN.search(part) and 1 < len(part) <= 200:
-                    values.add(part)
-            for match in re.finditer(r">([^<>]{2,240})<", raw):
-                part = clean(match.group(1))
-                if HAN.search(part):
-                    values.add(part)
+            for match in re.finditer(pattern, code):
+                start, end = match.span()
+                context = code[max(0, start - 180):min(len(code), end + 180)]
+                if not UI_CONTEXT.search(context):
+                    continue
+
+                raw = match.group(1).replace(r"\n", " ").replace(r"\t", " ")
+                if "<" in raw and ">" in raw:
+                    fragment_parser = VisibleText()
+                    fragment_parser.feed(raw)
+                    values.update(fragment_parser.values)
+
+                for part in re.split(r"\$\{[\s\S]*?\}", raw):
+                    part = clean(part)
+                    if HAN.search(part) and 1 < len(part) <= 220:
+                        values.add(part)
+
     return sorted(values)
 
 
-def make_batches(items, limit=430):
+def make_batches(items, limit=760):
     batch, size = [], 0
     for item in items:
         extra = len(item) + len(DELIM) + 4
@@ -103,26 +116,36 @@ def translate_batch(items):
     maps, protected = [], []
     for item in items:
         mapping = {}
+
         def replace(match):
             key = "EDTTERMZXQ" + str(len(mapping)).zfill(3) + "QXZ"
             mapping[key] = match.group(0)
             return key
+
         protected.append(PROTECTED.sub(replace, item))
         maps.append(mapping)
 
     query = ("\n" + DELIM + "\n").join(protected)
-    url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=en&dt=t&q=" + quote(query, safe="")
+    url = (
+        "https://translate.googleapis.com/translate_a/single"
+        "?client=gtx&sl=zh-CN&tl=en&dt=t&q=" + quote(query, safe="")
+    )
     last_error = None
 
     for attempt in range(3):
         try:
-            request = Request(url, headers={"User-Agent": "Mozilla/5.0 EDT-English-Localization/1.1"})
-            with urlopen(request, timeout=15) as response:
+            request = Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 EDT-English-Localization/1.2"},
+            )
+            with urlopen(request, timeout=12) as response:
                 data = json.loads(response.read().decode("utf-8"))
+
             translated = "".join(part[0] for part in data[0] if part and part[0])
             pieces = translated.split(DELIM)
             if len(pieces) != len(items):
                 raise ValueError("Translation service changed batch boundaries")
+
             output = []
             for piece, mapping in zip(pieces, maps):
                 piece = clean(piece)
@@ -130,18 +153,24 @@ def translate_batch(items):
                     piece = piece.replace(key, value)
                 output.append(piece)
             return output
+
         except HTTPError as exc:
             last_error = exc
             if exc.code not in (429, 500, 502, 503, 504):
                 break
             retry = exc.headers.get("Retry-After")
-            delay = min(float(retry), 8) if retry else (3 * (attempt + 1))
-            print("HTTP " + str(exc.code) + " - retry " + str(attempt + 1) + "/2 in " + str(int(delay)) + "s", flush=True)
+            delay = min(float(retry), 8) if retry else (2 * (attempt + 1))
+            print(
+                "HTTP " + str(exc.code) + " - retry " + str(attempt + 1) + "/2 in "
+                + str(int(delay)) + "s",
+                flush=True,
+            )
             time.sleep(delay)
         except (URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
             last_error = exc
             if attempt < 2:
                 time.sleep(2 * (attempt + 1))
+
     raise RuntimeError("Translation batch failed: " + str(last_error))
 
 
@@ -248,26 +277,49 @@ def main():
         except (OSError, json.JSONDecodeError):
             pass
 
-    pending = [p for p in phrases if p not in dictionary]
+    pending = [phrase for phrase in phrases if phrase not in dictionary]
     queue = list(make_batches(pending))
-    print("Phrases: " + str(len(phrases)) + "; cached: " + str(len(phrases) - len(pending)) + "; pending: " + str(len(pending)) + "; batches: " + str(len(queue)), flush=True)
+    print(
+        "Visible phrases: " + str(len(phrases))
+        + "; cached: " + str(len(phrases) - len(pending))
+        + "; pending: " + str(len(pending))
+        + "; batches: " + str(len(queue)),
+        flush=True,
+    )
 
     for index, batch in enumerate(queue, 1):
         translations = translate_batch(batch)
         for original, translated in zip(batch, translations):
             if translated and translated != original:
                 dictionary[original] = translated
-        print("Batch " + str(index) + "/" + str(len(queue)) + "; dictionary entries: " + str(len(dictionary)), flush=True)
-        time.sleep(0.6)
+        print(
+            "Batch " + str(index) + "/" + str(len(queue))
+            + "; dictionary entries: " + str(len(dictionary)),
+            flush=True,
+        )
+        time.sleep(0.2)
 
-    unresolved = [p for p in phrases if p not in dictionary]
+    unresolved = [phrase for phrase in phrases if phrase not in dictionary]
     coverage = (len(phrases) - len(unresolved)) / max(1, len(phrases))
-    print("Coverage: " + str(len(phrases) - len(unresolved)) + "/" + str(len(phrases)) + " (" + format(coverage, ".1%") + ")", flush=True)
+    print(
+        "Coverage: " + str(len(phrases) - len(unresolved)) + "/" + str(len(phrases))
+        + " (" + format(coverage, ".1%") + ")",
+        flush=True,
+    )
     if coverage < 0.95:
         raise SystemExit("Translation coverage below 95%; refusing to publish partial localization.")
 
-    DICT.write_text(json.dumps(dictionary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    updated = re.sub(r'(<html\b[^>]*\blang=)["\'][^"\']*["\']', r'\1"en"', source, count=1, flags=re.I)
+    DICT.write_text(
+        json.dumps(dictionary, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    updated = re.sub(
+        r'(<html\b[^>]*\blang=)["\'][^"\']*["\']',
+        r'\1"en"',
+        source,
+        count=1,
+        flags=re.I,
+    )
     if not re.search(r'<script\b[^>]*src=["\']\.\/language-en\.js["\']', updated, re.I):
         tag = '\n<script src="./language-en.js"></script>\n'
         updated, count = re.subn(r"</body\s*>", tag + "</body>", updated, count=1, flags=re.I)
