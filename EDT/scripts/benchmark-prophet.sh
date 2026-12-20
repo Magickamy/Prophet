@@ -125,7 +125,7 @@ record_measurement() {
       curl_exit:($rc|tonumber),reason:(if $reason=="" then null else $reason end)}' | tee -a "$OUT"
 }
 
-echo "Deployed production profile: 64 KiB upload batches / 4 ms coalescing." | tee -a "$LOG"
+echo "Benchmark candidate profile: 64 KiB upload batches / 1 ms coalescing." | tee -a "$LOG"
 echo "=== Independent destination probes (direct vs VLESS proxy) ===" | tee -a "$LOG"
 for item in \
   "cloudflare_trace|https://www.cloudflare.com/cdn-cgi/trace" \

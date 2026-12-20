@@ -24,7 +24,7 @@ const queueSource = extractFunction(
   "\nfunction 创建下行Grain发送器"
 );
 
-function createQueue(options) {
+function createQueue(options, timerHooks = {}) {
   const context = {
     上行合包目标字节: 64 * 1024,
     上行队列最大字节: 16 * 1024 * 1024,
@@ -32,7 +32,7 @@ function createQueue(options) {
     Uint8Array,
     ArrayBuffer,
     Promise,
-    setTimeout,
+    setTimeout: timerHooks.setTimeout ?? setTimeout,
     clearTimeout,
     数据转Uint8Array(value) {
       if (value instanceof Uint8Array) return value;
@@ -68,6 +68,33 @@ async function waitFor(predicate, message) {
     await new Promise(resolve => setTimeout(resolve, 1));
   }
 }
+
+test("flushes sub-threshold uploads after the configured 1 ms coalescing window", async () => {
+  const delays = [];
+  const writes = [];
+  const writer = {
+    write(data) {
+      writes.push(data.byteLength);
+      return Promise.resolve();
+    },
+  };
+  const queue = createQueue(
+    { getWriter: () => writer },
+    {
+      setTimeout(callback, delay) {
+        delays.push(delay);
+        return setTimeout(callback, delay);
+      },
+    }
+  );
+
+  queue.寫入(new Uint8Array(8 * 1024));
+  await queue.等待空();
+
+  assert.deepEqual(delays, [1]);
+  assert.deepEqual(writes, [8 * 1024]);
+  assert.equal(queue.統計().batches, 1);
+});
 
 test("limits the upload pipeline to two outstanding writes and preserves FIFO call order", async () => {
   let active = 0;

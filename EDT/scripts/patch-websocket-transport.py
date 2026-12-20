@@ -124,11 +124,11 @@ enqueue_new = """\t\tgrain.收纳({ chunk, allowRetry, completions });
 \t\t\t\tdrainTimer = setTimeout(() => {
 \t\t\t\t\tdrainTimer = null;
 \t\t\t\t\tdrain();
-\t\t\t\t}, 4);
+\t\t\t\t}, 1);
 \t\t\t}
 \t\t}
 \t\treturn waitForFlush ? completionPromise.then(() => true) : true;"""
-enqueue_intermediate = enqueue_new.replace("}, 4);", "}, 1);")
+enqueue_intermediate = enqueue_new.replace("}, 1);", "}, 4);")
 if enqueue_old in source:
     source = source.replace(enqueue_old, enqueue_new, 1)
 elif enqueue_intermediate in source:
@@ -136,7 +136,7 @@ elif enqueue_intermediate in source:
 elif not (
     "grain.收纳({ chunk, allowRetry, completions });" in source
     and "const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;" in source
-    and "}, 4);" in source
+    and "}, 1);" in source
 ):
     raise SystemExit("Cannot locate upload queue enqueue tail")
 
@@ -634,6 +634,6 @@ if ws_helper_start >= ws_enqueue_start:
 
 
 path.write_text(source, encoding="utf-8")
-print("WebSocket transport, 4 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
+print("WebSocket transport, 1 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
 
 # Trigger the diagnostic validation workflow for this experiment branch.
