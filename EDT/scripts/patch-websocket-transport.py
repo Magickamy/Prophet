@@ -165,11 +165,6 @@ if signal_old in source:
 elif signal_new not in source:
     raise SystemExit("Cannot locate upload queue idle resolver")
 
-drain_start = source.find("\tconst drain = async () => {", source.find("function 创建上行写入队列"))
-enqueue_start = source.find("\n\tconst enqueue =", drain_start)
-if drain_start < 0 or enqueue_start < 0:
-    raise SystemExit("Cannot locate complete upload drain function")
-
 drain_pipeline = """\tconst drain = async () => {
 \t\tif (draining || closed) return;
 \t\tif (drainTimer) {
@@ -302,6 +297,11 @@ if clear_old in source:
     source = source.replace(clear_old, clear_new, 1)
 elif clear_new not in source:
     raise SystemExit("Cannot locate upload queue close notification")
+
+drain_start = source.find("\tconst drain = async () => {", source.find("function 创建上行写入队列"))
+enqueue_start = source.find("\n\tconst enqueue =", drain_start)
+if drain_start < 0 or enqueue_start < 0:
+    raise SystemExit("Cannot locate complete upload drain function")
 
 drain_current = source[drain_start:enqueue_start]
 if "const waitForNextEvent = () => new Promise(resolve => {" not in drain_current:
