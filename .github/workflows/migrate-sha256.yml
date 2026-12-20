@@ -1,0 +1,59 @@
+name: One-time SHA-256 to SHA-1 migration
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/migrate-sha256.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sha256-to-sha1-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Clone and verify source
+        timeout-minutes: 3
+        env:
+          SOURCE_REPO: Magickamy/Prophet1
+        run: |
+          set -euo pipefail
+          git clone --mirror "https://github.com/${SOURCE_REPO}.git" source.git
+          format="$(git --git-dir=source.git rev-parse --show-object-format)"
+          test "$format" = "sha256"
+          echo "Source object format: $format"
+          echo "Source refs:"
+          git --git-dir=source.git for-each-ref --format='%(refname)' | sort
+
+      - name: Convert complete history to SHA-1
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          git init --bare --object-format=sha1 target.git
+          git --git-dir=source.git fast-export --all --signed-tags=strip |
+            git --git-dir=target.git fast-import --quiet
+          test "$(git --git-dir=target.git rev-parse --show-object-format)" = "sha1"
+          git --git-dir=target.git fsck --full --no-reflogs
+          git --git-dir=target.git rev-parse --verify refs/heads/main
+          echo "Converted refs:"
+          git --git-dir=target.git for-each-ref --format='%(refname)' | sort
+
+      - name: Publish migrated refs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            --git-dir=target.git push --mirror \
+            "https://github.com/${GITHUB_REPOSITORY}.git"
+          echo "SHA-1 migration pushed successfully."
