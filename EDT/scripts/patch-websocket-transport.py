@@ -340,7 +340,21 @@ elif source.count(speed_http_new) != 5:
     raise SystemExit("Cannot verify WebSocket/gRPC speed-test interception guards")
 
 
-# Optional WebSocket upload diagnostics. Metrics are emitted only when DEBUG=1.
+# Optional WebSocket upload diagnostics. Metrics are emitted only when WS_DIAGNOSTICS=1.
+global_old = "let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;"
+global_new = "let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;"
+if global_new not in source:
+    if global_old not in source:
+        raise SystemExit("Cannot locate global diagnostic flag")
+    source = source.replace(global_old, global_new, 1)
+
+debug_old = "\t\t调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;"
+debug_new = debug_old + "\n\t\tWS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS) || WS诊断日志打印;"
+if debug_new not in source:
+    if debug_old not in source:
+        raise SystemExit("Cannot locate diagnostic environment flag")
+    source = source.replace(debug_old, debug_new, 1)
+
 metrics_state_old = "\tlet activeCompletions = null;\n\tlet drainWake = null;"
 metrics_state_new = metrics_state_old + "\n\tconst metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };"
 if metrics_state_new not in source:
@@ -480,8 +494,8 @@ ws_close_new = """\tserverSock.addEventListener('close', () => {
 \t\t收尾WS显式传输();
 \t\tWS显式传输链.then(() => {
 \t\t\tconst upload = 上行写入队列.统计();
-\t\t\tif (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32) {
-\t\t\t\tlog('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
+\t\t\tif (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
+\t\t\t\tconsole.log('[WS诊断] ' + JSON.stringify({ ...WS接收统计, upload, durationMs: Date.now() - WS诊断开始时间 }));
 \t\t\t}
 \t\t});
 \t});"""
