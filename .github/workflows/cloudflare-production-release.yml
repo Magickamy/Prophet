@@ -75,6 +75,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SOURCE_SHA="$(git rev-parse HEAD)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; refusing to overwrite a published deployment." >&2
             exit 1
@@ -93,6 +94,7 @@ jobs:
             release-assets/_worker.js \
             release-assets/worker-source.gz.b64 \
             --title "Cloudflare Production $VERSION" \
+            --target "$SOURCE_SHA" \
             --notes-file /tmp/release-notes.md
 
       - name: Download the published deployment artifact
