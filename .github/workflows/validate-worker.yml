@@ -1,0 +1,60 @@
+name: Validate Worker and WebSocket transport
+
+on:
+  push:
+    branches:
+      - main
+      - "perf/**"
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/patch-websocket-transport.py"
+      - ".github/workflows/validate-worker.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/patch-websocket-transport.py"
+      - ".github/workflows/validate-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: worker-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Configure Git for SHA-256 repositories
+        run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Apply WebSocket transport patch
+        run: python3 EDT/scripts/patch-websocket-transport.py
+      - name: Check Worker syntax
+        run: node --input-type=module --check < _worker.js
+      - name: Test WebSocket transport backpressure
+        run: node --test EDT/scripts/test-websocket-transport.mjs
+      - name: Commit and push validated Worker
+        shell: bash
+        run: |
+          if git diff --quiet -- _worker.js; then
+            echo "Worker already contains the patch."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js
+          git commit -m "Improve WebSocket backpressure and downlink latency"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
