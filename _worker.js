@@ -3026,7 +3026,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				drainTimer = setTimeout(() => {
 					drainTimer = null;
 					drain();
-				}, 4);
+				}, 1);
 			}
 		}
 		return waitForFlush ? completionPromise.then(() => true) : true;
