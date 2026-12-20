@@ -1,0 +1,138 @@
+name: Adaptive WebSocket Upload Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/adaptive-upload-deploy.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: adaptive-upload-production
+  cancel-in-progress: false
+
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Apply maintained Worker patches
+        run: |
+          python3 EDT/scripts/patch-websocket-transport.py
+          python3 EDT/scripts/patch-admin-proxy.py
+
+      - name: Apply adaptive upload batching
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("_worker.js")
+          s = p.read_text(encoding="utf-8")
+          replacements = [
+              ("const Version = '2026-12-20 19:03:11';", "const Version = '2026-12-21 00:45:00';"),
+              ("合包() {\\n\\t\\t\\tconst first = 取出();", "合包(合包容量 = 容量) {\\n\\t\\t\\tconst first = 取出();"),
+              ("first.chunk.byteLength >= 容量", "first.chunk.byteLength >= 合包容量"),
+              ("nextBytes > 容量", "nextBytes > 合包容量"),
+              ("function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {\\n\\tconst grain = 创建Grain收纳器(上行合包目标字节);",
+               """function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+          \\tconst grain = 创建Grain收纳器(上行合包目标字节);
+          \\tconst 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
+          \\tconst 合包最大等待毫秒 = 2;
+          \\tlet 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
+          \\tconst 更新合包目标 = (chunkBytes, now) => {
+          \\t\\tif (最近入队时间) {
+          \\t\\t\\tconst elapsed = Math.max(1, now - 最近入队时间);
+          \\t\\t\\tconst sampleRate = elapsed > 8 ? 0 : chunkBytes / elapsed;
+          \\t\\t\\t入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.65 + sampleRate * 0.35 : sampleRate;
+          \\t\\t}
+          \\t\\t最近入队时间 = now;
+          \\t\\tconst averageWriteMs = metrics.writeCount ? metrics.writeDurationMs / metrics.writeCount : 0;
+          \\t\\tif (averageWriteMs >= 8) 当前合包目标 = 合包目标最小字节;
+          \\t\\telse if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
+          \\t\\telse if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
+          \\t\\telse 当前合包目标 = 上行合包目标字节;
+          \\t};"""),
+              ("const packed = grain.合包();\\n\\t\\tif (!packed) return null;", "const packed = grain.合包(当前合包目标);\\n\\t\\tif (!packed) return null;"),
+              ("const chunk = 数据转Uint8Array(data);\\n\\t\\tif (!chunk.byteLength) return true;\\n\\t\\tconst nextBytes = grain.字节数 + chunk.byteLength;",
+               "const chunk = 数据转Uint8Array(data);\\n\\t\\tif (!chunk.byteLength) return true;\\n\\t\\t更新合包目标(chunk.byteLength, Date.now());\\n\\t\\tconst nextBytes = grain.字节数 + chunk.byteLength;"),
+              ("const 达到合包阈值 = nextBytes >= 上行合包目标字节 || chunk.byteLength >= 上行合包目标字节;",
+               "const 达到合包阈值 = nextBytes >= 当前合包目标 || chunk.byteLength >= 当前合包目标;"),
+              ("}, 4);\\n\\t\\t\\t}\\n\\t\\t}\\n\\t\\treturn waitForFlush",
+               "}, 合包最大等待毫秒);\\n\\t\\t\\t}\\n\\t\\t}\\n\\t\\treturn waitForFlush"),
+          ]
+          for old, new in replacements:
+              if old not in s:
+                  if new in s:
+                      continue
+                  raise SystemExit("Adaptive batching patch anchor missing: " + old[:90].replace("\\n", " "))
+              s = s.replace(old, new, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
+
+      - name: Validate Worker and queue invariants
+        run: |
+          node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-websocket-transport.mjs
+          node --test EDT/scripts/test-upload-pipeline.mjs
+          git diff --check
+          grep -q "合包最大等待毫秒 = 2" _worker.js
+          grep -q "grain.合包(当前合包目标)" _worker.js
+
+      - name: Synchronize exact Worker source snapshot
+        run: |
+          python3 - <<'PY'
+          import base64, gzip
+          from pathlib import Path
+          source = Path("_worker.js").read_bytes()
+          Path("logs/worker-source.gz.b64").write_text(
+              base64.b64encode(gzip.compress(source, compresslevel=9, mtime=0)).decode("ascii"),
+              encoding="ascii"
+          )
+          PY
+
+      - name: Commit validated Worker to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js logs/worker-source.gz.b64
+          if ! git diff --cached --quiet; then
+            git commit -m "Add adaptive WebSocket upload batching"
+            git push origin HEAD:main
+          fi
+
+      - name: Check Cloudflare deployment credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          test -n "$CF_API_TOKEN"
+          test -n "$CF_ACCOUNT_ID"
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Deploy exact Worker to Cloudflare Pages production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          mkdir -p cloudflare-pages
+          cp _worker.js cloudflare-pages/_worker.js
+          wrangler pages deploy ./cloudflare-pages --project-name=dark --branch=main --commit-dirty=true
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "Adaptive upload batching: 16/32/64 KiB targets; max coalescing wait 2 ms." >> "$GITHUB_STEP_SUMMARY"
+          echo "Production Pages project: dark (main)." >> "$GITHUB_STEP_SUMMARY"
