@@ -611,6 +611,31 @@ if ws_close_kv not in source:
     source = source.replace(ws_close_current, ws_close_kv, 1)
 
 
+
+# Repair previously generated files where the snapshot helper was inserted
+# inside the message handler. It must be in the enclosing request scope.
+ws_helper_marker = "\tconst WS诊断快照阈值 = 512 * 1024;"
+ws_enqueue_marker = "\tconst 入队WS显式传输 = (data) => {"
+ws_helper_start = source.find(ws_helper_marker)
+ws_enqueue_start = source.find(ws_enqueue_marker)
+if ws_helper_start < 0 or ws_enqueue_start < 0:
+    raise SystemExit("Cannot verify WebSocket snapshot helper placement")
+if ws_helper_start > ws_enqueue_start:
+    ws_helper_end_marker = "\n\t};"
+    ws_helper_end = source.find(ws_helper_end_marker, ws_helper_start)
+    if ws_helper_end < 0:
+        raise SystemExit("Cannot isolate misplaced WebSocket snapshot helper")
+    ws_helper_end += len(ws_helper_end_marker)
+    ws_helper = source[ws_helper_start:ws_helper_end]
+    source = source[:ws_helper_start] + source[ws_helper_end:]
+    ws_enqueue_start = source.find(ws_enqueue_marker)
+    source = source[:ws_enqueue_start] + ws_helper + "\n\n" + source[ws_enqueue_start:]
+    ws_helper_start = source.find(ws_helper_marker)
+    ws_enqueue_start = source.find(ws_enqueue_marker)
+if ws_helper_start >= ws_enqueue_start:
+    raise SystemExit("WebSocket snapshot helper must be declared before the message handler")
+
+
 path.write_text(source, encoding="utf-8")
 print("WebSocket transport, 4 ms / 64 KiB upload batching, and HTTP-only speed-test patches applied.")
 
