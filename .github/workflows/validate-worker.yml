@@ -48,15 +48,8 @@ jobs:
           node-version: 24
       - name: Validate benchmark script syntax
         run: bash -n EDT/scripts/benchmark-prophet.sh
-      - name: Apply WebSocket transport patch
-        run: python3 EDT/scripts/patch-websocket-transport.py
-      - name: Verify transport patch idempotency
-        shell: bash
-        run: |
-          git diff -- _worker.js > /tmp/worker-before.patch
-          python3 EDT/scripts/patch-websocket-transport.py
-          git diff -- _worker.js > /tmp/worker-after.patch
-          diff -u /tmp/worker-before.patch /tmp/worker-after.patch
+      - name: Validate committed Worker source (no legacy source rewriting)
+        run: node --input-type=module --check < _worker.js
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
