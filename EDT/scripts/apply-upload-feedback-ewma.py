@@ -1,0 +1,39 @@
+from pathlib import Path
+
+path = Path("_worker.js")
+source = path.read_text(encoding="utf-8")
+marker = "let 写入耗时EWMA = 0;"
+if marker in source:
+    print("Upload feedback EWMA already applied.")
+else:
+    anchors = [
+        "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;",
+        "const averageWriteMs = metrics.writeCount ? metrics.writeDurationMs / metrics.writeCount : 0;",
+        "metrics.writeDurationMs += elapsed;",
+        "更新合包目标(chunk.byteLength, Date.now());",
+    ]
+    counts = [source.count(x) for x in anchors]
+    if counts != [1, 1, 2, 1]:
+        raise SystemExit(f"Unexpected upload feedback anchors: {counts}")
+
+    source = source.replace(
+        anchors[0],
+        anchors[0] + "\n\tlet 写入耗时EWMA = 0;",
+        1,
+    )
+    source = source.replace(
+        anchors[1],
+        "const averageWriteMs = 写入耗时EWMA;",
+        1,
+    )
+    source = source.replace(
+        anchors[2],
+        anchors[2] + "\n\t\t\t\t\t\t写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;",
+    )
+    source = source.replace(
+        anchors[3],
+        "更新合包目标(chunk.byteLength, performance.now());",
+        1,
+    )
+    path.write_text(source, encoding="utf-8")
+    print("Applied high-resolution arrival sampling and write-latency EWMA.")
