@@ -37,7 +37,7 @@ jobs:
           node --test EDT/scripts/test-upload-pipeline.mjs
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
-          TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')"
+          TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -48,8 +48,9 @@ jobs:
           mkdir -p release-assets/pages
           cp _worker.js release-assets/_worker.js
           cp _worker.js release-assets/pages/_worker.js
-          tar -czf release-assets/cloudflare-pages-worker.tar.gz -C release-assets/pages _worker.js
-          sha256sum release-assets/_worker.js release-assets/cloudflare-pages-worker.tar.gz
+          (cd release-assets/pages && zip -q ../cloudflare-pages-worker.zip _worker.js)
+          unzip -l release-assets/cloudflare-pages-worker.zip
+          sha256sum release-assets/_worker.js release-assets/cloudflare-pages-worker.zip
 
       - name: Publish GitHub Release
         env:
@@ -70,11 +71,11 @@ jobs:
           - Transport: VLESS + WebSocket + TLS
           - WebSocket path: /members/=
           - Upload batching: adaptive 16/32/64 KiB targets, maximum 2 ms coalescing delay.
-          - Includes the exact Worker source and Pages deployment archive.
+          - ZIP contains the exact _worker.js at archive root, ready as the Pages Worker upload package.
           - This release is published on GitHub only; Cloudflare production deployment remains separate.
           EOF
           gh release create "$TAG" \
-            release-assets/cloudflare-pages-worker.tar.gz \
+            release-assets/cloudflare-pages-worker.zip \
             release-assets/_worker.js \
             --title "Worker $VERSION" \
             --target "$SOURCE_SHA" \
