@@ -1,0 +1,68 @@
+// Deterministic (virtual-clock) simulation of the upload queue. Not a network benchmark.
+// Usage: node EDT/scripts/bench-upload-queue.mjs [worker.js ...]
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const cut = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+
+async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, total = 4 << 20 }) {
+  const src = readFileSync(path, "utf8");
+  let now = 0, seq = 0;
+  const timers = new Map();
+  const setTimeout = (fn, ms) => (timers.set(++seq, { at: now + ms, seq, fn }), seq);
+  const context = {
+    上行合包目标字节: 65536, 上行队列最大字节: 16 << 20, 上行队列最大条目: 4096,
+    Uint8Array, ArrayBuffer, Promise, setTimeout, clearTimeout: id => timers.delete(id),
+    Date: { now: () => now }, performance: { now: () => now },
+    数据转Uint8Array: v => v, log() {},
+  };
+  const create = vm.runInNewContext(
+    cut(src, "function 创建Grain收纳器(", "\nfunction 创建上行Grain合包流") + "\n" +
+    cut(src, "function 创建上行写入队列(", "\nfunction 创建下行Grain发送器") + "\n创建上行写入队列", context);
+  let free = 0, done = 0, bad = 0;
+  const delays = [], arrived = [];
+  const byteAt = i => (Math.floor(i / chunk) % 251) + 1;
+  const writer = { write: data => new Promise(resolve => {
+    free = Math.max(free, now) + data.byteLength / bytesPerMs;
+    setTimeout(() => {
+      for (let i = 0; i < data.byteLength; i++, done++) {
+        if (data[i] !== byteAt(done)) bad++;
+        if ((done + 1) % chunk === 0) delays.push(now - arrived[(done + 1) / chunk - 1]);
+      }
+      resolve();
+    }, free - now + latencyMs);
+  }) };
+  const queue = create({ 获取写入器: () => writer, 关闭连接(e) { throw e; } });
+  const count = Math.floor(total / chunk);
+  for (let n = 0; n < count; n++) setTimeout(() => {
+    arrived[n] = now;
+    queue.写入(new Uint8Array(chunk).fill(byteAt(n * chunk)));
+  }, Math.floor(n / burst) * everyMs * burst);
+  while (done < count * chunk) {
+    await new Promise(setImmediate);
+    const next = [...timers.values()].sort((a, b) => a.at - b.at || a.seq - b.seq)[0];
+    if (!next) throw new Error("stalled");
+    timers.delete(next.seq);
+    now = next.at;
+    next.fn();
+  }
+  delays.sort((a, b) => a - b);
+  const s = queue.统计();
+  return { "KiB/s": Math.round(done / 1.024 / now), p50ms: Math.round(delays[delays.length >> 1]),
+    p95ms: Math.round(delays[Math.floor(delays.length * .95)]), avgBatchKiB: Math.round(s.batchBytes / s.batches / 1024),
+    peakQueueKiB: Math.round(s.peakQueueBytes / 1024), corruptedKiB: Math.round(bad / 1024) };
+}
+
+const workloads = {
+  "low rate (~0.8 Mbps)": { chunk: 8192, everyMs: 80, latencyMs: 5, bytesPerMs: 4000 },
+  "10 Mbps, slow writes": { chunk: 8192, everyMs: 6, latencyMs: 40, bytesPerMs: 4000 },
+  "bursts": { chunk: 4096, everyMs: 2, burst: 64, latencyMs: 20, bytesPerMs: 4000 },
+  "slow consumer": { chunk: 16384, everyMs: 4, latencyMs: 10, bytesPerMs: 1000 },
+};
+const paths = process.argv.slice(2).length ? process.argv.slice(2) : ["_worker.js"];
+for (const [name, load] of Object.entries(workloads)) {
+  const rows = {};
+  for (const path of paths) rows[path] = await run(path, load);
+  console.log("\n" + name);
+  console.table(rows);
+}

@@ -199,3 +199,30 @@ test("does not retry a failed chunk marked non-retryable", async () => {
   assert.equal(retryCount, 0);
   assert.equal(closeCount, 1);
 });
+
+test("in-flight batches are not overwritten by later batches", async () => {
+  const sent = [];
+  let chain = Promise.resolve();
+  // Like a real stream sink: serial, and reads the chunk only after some delay.
+  const writer = {
+    write(data) {
+      chain = chain.then(() => new Promise(resolve => setTimeout(() => {
+        sent.push(...data);
+        resolve();
+      }, 5)));
+      return chain;
+    },
+  };
+  const queue = createQueue({ getWriter: () => writer });
+  const expected = [];
+  for (let id = 1; id <= 40; id++) {
+    const part = new Uint8Array(20 * 1024).fill(id);
+    expected.push(...part);
+    queue.写入(part);
+  }
+  await queue.等待空();
+
+  assert.equal(sent.length, expected.length);
+  const firstBad = sent.findIndex((byte, i) => byte !== expected[i]);
+  assert.equal(firstBad, -1, "corrupted from byte " + firstBad);
+});
