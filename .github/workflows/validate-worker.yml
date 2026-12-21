@@ -11,6 +11,9 @@ on:
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
       - "EDT/scripts/bench-grain-copy.mjs"
+      - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
+      - "EDT/scripts/bench-byob-large-reuse.mjs"
+      - "byob-large-buffer-reuse.patch"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -23,6 +26,9 @@ on:
     branches:
       - main
     paths:
+      - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
+      - "EDT/scripts/bench-byob-large-reuse.mjs"
+      - "byob-large-buffer-reuse.patch"
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
@@ -75,6 +81,15 @@ jobs:
             git apply --check prophet-upload-buffer-fix.patch
             git apply prophet-upload-buffer-fix.patch
           fi
+      - name: Apply BYOB large-read buffer reuse candidate
+        shell: bash
+        run: |
+          if grep -Fq 'readBuffer = value.buffer.byteLength >= BYOB单次读取上限 ? value.buffer : new ArrayBuffer(BYOB单次读取上限);' _worker.js; then
+            echo "BYOB large-read buffer reuse already applied."
+          else
+            git apply --check byob-large-buffer-reuse.patch
+            git apply byob-large-buffer-reuse.patch
+          fi
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
@@ -89,6 +104,10 @@ jobs:
         run: node --test EDT/scripts/test-websocket-transport.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Test BYOB large-read buffer reuse ownership
+        run: node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
+      - name: Benchmark BYOB large-read buffer reuse
+        run: node EDT/scripts/bench-byob-large-reuse.mjs
       - name: Test WebSocket diagnostics histograms
         run: node --test EDT/scripts/test-ws-diagnostics.mjs
       - name: Compare Grain copy microbenchmark against main
