@@ -150,5 +150,68 @@ replace_once(
     "gate upload stats"
 )
 
+
+# Expose recent diagnostics through the authenticated admin API.
+if "访问路径 === 'admin/ws-diagnostics'" not in source:
+    replace_once(
+        "} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')",
+        """} else if (访问路径 === 'admin/ws-diagnostics') {
+						if (!env.KV || typeof env.KV.list !== 'function') return new Response(JSON.stringify({ error: 'KV list binding unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
+						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
+						try {
+							const listing = await env.KV.list({ prefix: 'wsdiag:', limit: 1000 });
+							const keys = (listing.keys || []).map(item => item.name).sort().reverse().slice(0, limit);
+							const records = await Promise.all(keys.map(async key => {
+								const raw = await env.KV.get(key);
+								if (!raw) return null;
+								try { return JSON.parse(raw); } catch (_) { return { key, parseError: true }; }
+							}));
+							return new Response(JSON.stringify({ records: records.filter(Boolean), list_complete: !!listing.list_complete, cursor: listing.cursor || null }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						} catch (error) {
+							return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						}
+					} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')""",
+        "authenticated diagnostics reader route"
+    )
+else:
+    replace_once(
+        "const listing = await env.KV.list({ prefix: 'wsdiag:', limit });",
+        "const listing = await env.KV.list({ prefix: 'wsdiag:', limit: 1000 });",
+        "bound diagnostics KV scan"
+    )
+
+# Keep the normal data path free of diagnostics-only counters and clock reads.
+replace_once("WS接收统计.frames++;", "if (WS诊断日志打印) WS接收统计.frames++;", "gate frame counter")
+replace_once("WS接收统计.bytes += chunkSize;", "if (WS诊断日志打印) WS接收统计.bytes += chunkSize;", "gate byte counter")
+replace_once("WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);", "if (WS诊断日志打印) WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);", "gate max frame counter")
+replace_once("WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);", "if (WS诊断日志打印) WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);", "gate peak queued bytes")
+replace_once("WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);", "if (WS诊断日志打印) WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);", "gate peak queued frames")
+replace_once("const enqueuedAt = performance.now();", "const enqueuedAt = WS诊断日志打印 ? performance.now() : 0;", "gate enqueue clock")
+if "if (WS诊断日志打印) {\n\t\t\t\tconst queueWait = performance.now() - enqueuedAt;" not in source:
+    replace_once(
+        "const queueWait = performance.now() - enqueuedAt;",
+        "if (WS诊断日志打印) {\n\t\t\t\tconst queueWait = performance.now() - enqueuedAt;",
+        "gate queue wait start"
+    )
+    replace_once(
+        "WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);",
+        "WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);\n\t\t\t}",
+        "gate queue wait end"
+    )
+replace_once("const processingStartedAt = performance.now();", "const processingStartedAt = WS诊断日志打印 ? performance.now() : 0;", "gate processing clock")
+if "if (WS诊断日志打印) {\n\t\t\t\t\tconst elapsed = performance.now() - processingStartedAt;" not in source:
+    replace_once(
+        "const elapsed = performance.now() - processingStartedAt;",
+        "if (WS诊断日志打印) {\n\t\t\t\t\tconst elapsed = performance.now() - processingStartedAt;",
+        "gate processing timing start"
+    )
+    replace_once(
+        "WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);",
+        "WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);\n\t\t\t\t}",
+        "gate processing timing end"
+    )
+
+
 worker.write_text(source, encoding="utf-8")
 print("WebSocket diagnostics instrumentation is installed and idempotent; telemetry is gated by WS_DIAGNOSTICS.")
