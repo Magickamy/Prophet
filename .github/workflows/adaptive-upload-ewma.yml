@@ -1,0 +1,54 @@
+name: Adaptive Upload EWMA Validation
+
+on:
+  push:
+    branches:
+      - perf/adaptive-upload-ewma-v2
+    paths:
+      - ".github/workflows/adaptive-upload-ewma.yml"
+      - "EDT/scripts/apply-adaptive-upload-ewma.mjs"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: adaptive-upload-ewma
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: perf/adaptive-upload-ewma-v2
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Apply adaptive controller patch
+        run: node EDT/scripts/apply-adaptive-upload-ewma.mjs
+
+      - name: Validate Worker syntax and regression tests
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-websocket-transport.mjs
+          node --test EDT/scripts/test-upload-pipeline.mjs
+
+      - name: Run synthetic upload benchmark
+        run: node EDT/scripts/benchmark-upload-pipeline.mjs | tee adaptive-upload-benchmark.json
+
+      - name: Commit patched Worker
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add _worker.js
+            git commit -m "Improve adaptive upload controller with EWMA"
+            git push origin HEAD:perf/adaptive-upload-ewma-v2
+          fi
