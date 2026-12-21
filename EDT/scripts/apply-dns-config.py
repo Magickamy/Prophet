@@ -51,10 +51,10 @@ for old, new, label in [
 ]:
     replace_once(old, new, label)
 
-if "DNS_FORWARD_UPSTREAM" in source:
-    raise SystemExit("Unexpected unresolved DNS_FORWARD_UPSTREAM reference remains")
-if "DNS_DOH_URL" in source:
-    raise SystemExit("Unexpected unresolved DNS_DOH_URL reference remains")
+if ", DNS_FORWARD_UPSTREAM)" in source:
+    raise SystemExit("Unexpected DNS_FORWARD_UPSTREAM argument remains at a call site")
+if ", DNS_DOH_URL)" in source:
+    raise SystemExit("Unexpected DNS_DOH_URL argument remains at a call site")
 
 path.write_text(source, encoding="utf-8")
 print("Applied request-keyed DNS_FORWARD_UPSTREAM and DNS_DOH_URL settings.")
