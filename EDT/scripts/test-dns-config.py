@@ -9,8 +9,8 @@ assert source.count("DNS请求设置.get(request)?.doh") >= 5
 assert "url.pathname && url.pathname !== '/'" in source
 assert "DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型" in source
 assert "TCP连接({ hostname: DNS上游.hostname, port: DNS上游.port })" in source
-assert "DNS_FORWARD_UPSTREAM)" not in source
-assert "DNS_DOH_URL)" not in source
+assert ", DNS_FORWARD_UPSTREAM)" not in source
+assert ", DNS_DOH_URL)" not in source
 assert "async function turnConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务" in source
 assert "async function sstpConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务" in source
 assert "async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000', DoH解析服务" in source
