@@ -7,6 +7,9 @@ const source = readFileSync(new URL("../../_worker.js", import.meta.url), "utf8"
 test("upload adaptation uses high-resolution arrival timing", () => {
   assert.ok(source.includes("更新合包目标(chunk.byteLength, performance.now());"));
   assert.ok(!source.includes("更新合包目标(chunk.byteLength, Date.now());"));
+  assert.ok(source.includes("let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;"));
+  assert.ok(source.includes("if (最近入队时间 !== null) {"));
+  assert.ok(source.includes("Math.max(0.1, now - 最近入队时间)"));
 });
 
 test("write latency feedback uses bounded EWMA on success and failure", () => {
