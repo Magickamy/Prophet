@@ -13,6 +13,7 @@ on:
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "EDT/scripts/test-ws-ingress-accounting.mjs"
       - "EDT/scripts/test-xhttp-config.py"
+      - "EDT/scripts/apply-xhttp-config.py"
 
 permissions:
   contents: write
@@ -35,11 +36,15 @@ jobs:
         with:
           node-version: 24
 
+      - name: Apply XHTTP Cloudflare compatibility patch
+        run: python3 EDT/scripts/apply-xhttp-config.py
+
       - name: Validate Worker
         id: meta
         shell: bash
         run: |
           set -euo pipefail
+          python3 EDT/scripts/test-xhttp-config.py
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
