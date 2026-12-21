@@ -16,7 +16,7 @@ else:
         "更新合包目标(chunk.byteLength, Date.now());",
     ]
     counts = [source.count(x) for x in anchors]
-    if counts != [1, 1, 2, 1, 1, 1, 1]:
+    if counts != [1, 1, 1, 1, 1, 2, 1]:
         raise SystemExit(f"Unexpected upload feedback anchors: {counts}")
 
     source = source.replace(
