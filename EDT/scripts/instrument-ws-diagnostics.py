@@ -165,7 +165,7 @@ replace_once(
 						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
 						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
 						try {
-							const listing = await env.KV.list({ prefix: 'wsdiag:', limit });
+							const listing = await env.KV.list({ prefix: 'wsdiag:', limit: 1000 });
 							const keys = (listing.keys || []).map(item => item.name).sort().reverse().slice(0, limit);
 							const records = await Promise.all(keys.map(async key => {
 								const raw = await env.KV.get(key);
