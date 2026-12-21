@@ -213,5 +213,17 @@ if "if (WS诊断日志打印) {\n\t\t\t\t\tconst elapsed = performance.now() - p
     )
 
 
+# Avoid copying every merged batch twice while preserving independent ownership.
+replace_once(
+    "const output = (合包缓冲 ||= new Uint8Array(容量));",
+    "const output = 复制合包结果 ? new Uint8Array(totalBytes) : (合包缓冲 ||= new Uint8Array(容量));",
+    "single-copy owned grain allocation"
+)
+replace_once(
+    "return { chunk: 复制合包结果 ? bundled.slice() : bundled, items };",
+    "return { chunk: bundled, items };",
+    "single-copy owned grain return"
+)
+
 worker.write_text(source, encoding="utf-8")
 print("WebSocket diagnostics instrumentation is installed and idempotent; telemetry is gated by WS_DIAGNOSTICS.")
