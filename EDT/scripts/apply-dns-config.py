@@ -51,11 +51,6 @@ end = source.index("\n\t\t});", start)
 source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_FORWARD_UPSTREAM);", 1)
 
 replace_once(
-    "if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || url.pathname !== '/' || url.username || url.password) throw new Error('invalid DNS upstream');",
-    "if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (url.pathname && url.pathname !== '/') || url.search || url.hash || url.username || url.password) throw new Error('invalid DNS upstream');",
-    "DNS upstream URL validation",
-)
-replace_once(
     "const 缓存键 = `${规范化域名}:${规范化记录类型}`;",
     "const 缓存键 = DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型;",
     "resolver-specific DoH cache key",
@@ -68,7 +63,7 @@ helpers = """function 解析DNS上游(value) {
 \t\tconst url = new URL(`tcp://${value.trim()}`);
 \t\tconst hostname = url.hostname.replace(/^\\[|\\]$/g, '');
 \t\tconst port = url.port ? Number(url.port) : 53;
-\t\tif (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || url.pathname !== '/' || url.username || url.password) throw new Error('invalid DNS upstream');
+\t\tif (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (url.pathname && url.pathname !== '/') || url.search || url.hash || url.username || url.password) throw new Error('invalid DNS upstream');
 \t\treturn { hostname, port };
 \t} catch (error) {
 \t\tconsole.warn(`[DNS配置] DNS_FORWARD_UPSTREAM نامعتبر است؛ استفاده از 8.8.4.4:53: ${error.message}`);
