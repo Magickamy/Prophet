@@ -5,15 +5,18 @@ import { readFile } from "node:fs/promises";
 const worker = await readFile(new URL("../../_worker.js", import.meta.url), "utf8");
 
 test("large BYOB reads reuse the returned backing buffer only after direct send completes", () => {
-  const branch = worker.slice(worker.indexOf("async function connectStreams"));
-  const byobStart = branch.indexOf("let readBuffer = new ArrayBuffer(BYOB单次读取上限);");
+  const branchStart = worker.indexOf("async function connectStreams");
+  const byobStart = worker.indexOf("let readBuffer = new ArrayBuffer(BYOB单次读取上限);", branchStart);
   assert.notEqual(byobStart, -1, "BYOB branch must exist");
-  const direct = branch.slice(byobStart).match(/if \\(value\\.byteLength >= 下行Grain包字节\\) \\{([\\s\\S]*?)\\n\\s*\\} else \\{/);
-  assert.ok(direct, "large-read BYOB branch must exist");
-  assert.match(direct[1], /await 下行发送器\\.直接发送\\(value\\);/);
-  assert.match(direct[1], /readBuffer = value\\.buffer\\.byteLength >= BYOB单次读取上限 \\? value\\.buffer : new ArrayBuffer\\(BYOB单次读取上限\\);/);
-  assert.ok(direct[1].indexOf("await 下行发送器.直接发送(value);") < direct[1].indexOf("readBuffer ="),
-    "buffer must not be handed back to BYOB reader before direct send completes");
+  const directStart = worker.indexOf("if (value.byteLength >= 下行Grain包字节) {", byobStart);
+  const elseStart = worker.indexOf("\n\t\t\t\t} else {", directStart);
+  assert.ok(directStart >= byobStart && elseStart > directStart, "large-read BYOB branch must exist");
+  const direct = worker.slice(directStart, elseStart);
+  const send = "await 下行发送器.直接发送(value);";
+  const reuse = "readBuffer = value.buffer.byteLength >= BYOB单次读取上限 ? value.buffer : new ArrayBuffer(BYOB单次读取上限);";
+  assert.ok(direct.includes(send), "direct send must be awaited");
+  assert.ok(direct.includes(reuse), "returned BYOB buffer must be reused");
+  assert.ok(direct.indexOf(send) < direct.indexOf(reuse), "reuse must happen after direct send completes");
 });
 
 test("reused BYOB backing buffer preserves already-sent message snapshots", async () => {
