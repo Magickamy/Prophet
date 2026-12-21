@@ -250,7 +250,7 @@ test("in-flight batches are not overwritten by later batches", async () => {
 
 
 test("merged grain batches retain independent buffers across subsequent batches", () => {
-  const factory = vm.runInNewContext(grainSource + "\n创建Grain收纳器", { Uint8Array, ArrayBuffer });
+  const factory = vm.runInNewContext("(" + grainSource + ")", { Uint8Array, ArrayBuffer });
   const grain = factory(32, true);
   grain.收纳({ chunk: new Uint8Array(8).fill(1) });
   grain.收纳({ chunk: new Uint8Array(8).fill(2) });
