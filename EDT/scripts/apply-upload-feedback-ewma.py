@@ -38,7 +38,7 @@ else:
     )
     source = source.replace(
         anchors[5],
-        anchors[5] + "\\n\\t\\t\\t\\t\\t\\t写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;",
+        anchors[5] + "\n\t\t\t\t\t\t写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;",
     )
     source = source.replace(
         anchors[6],
