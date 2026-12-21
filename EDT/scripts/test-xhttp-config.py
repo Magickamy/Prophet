@@ -31,7 +31,7 @@ assert "request.body.getReader()" in handler
 assert "socket.readable.pipeTo(响应流.writable" in handler
 assert "socket.writable" in handler
 response_header_start = handler.index("const responseHeaders = new Headers({")
-response_header_end = handler.index("\n\t});", response_header_start)
+response_header_end = handler.index("});", response_header_start)
 response_header_block = handler[response_header_start:response_header_end]
 assert "'Content-Type': 'text/event-stream'" in response_header_block, "stream-one response must use SSE content type"
 assert "'Content-Type': 'application/octet-stream'" not in response_header_block, "old non-SSE response header must be removed"
