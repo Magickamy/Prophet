@@ -89,7 +89,7 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
     },
   };
 
-  const queue = createQueue({ getWriter: () => writer });
+  const queue = createQueue({ getWriter: () => writer, diagnostics: true });
   for (let id = 1; id <= 5; id++) queue.写入(chunk(id));
   await queue.等待空();
 
@@ -108,6 +108,18 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
   assert.ok(stats.maxActiveWriteBytes > 0);
   assert.equal(stats.writeLatency.count, 5);
   assert.ok(stats.writeLatency.p95Ms >= 1);
+});
+
+
+test("keeps telemetry allocations and active-byte accounting disabled by default", async () => {
+  const writer = { write: () => Promise.resolve() };
+  const queue = createQueue({ getWriter: () => writer });
+  await queue.写入(chunk(31));
+  await queue.等待空();
+  const stats = queue.统计();
+  assert.equal(stats.writeLatency, null);
+  assert.equal(stats.activeWriteBytes, 0);
+  assert.equal(stats.maxActiveWriteBytes, 0);
 });
 
 test("starts a second write when new data arrives while the first write is pending", async () => {
