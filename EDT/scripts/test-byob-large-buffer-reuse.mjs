@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const worker = await readFile(new URL("../../_worker.js", import.meta.url), "utf8");
+
+test("large BYOB reads reuse the returned backing buffer only after direct send completes", () => {
+  const branch = worker.slice(worker.indexOf("async function connectStreams"));
+  const direct = branch.match(/if \(value\.byteLength >= 下行Grain包字节\) \{([\s\S]*?)\n\s*\} else \{/);
+  assert.ok(direct, "large-read BYOB branch must exist");
+  assert.match(direct[1], /await 下行发送器\.直接发送\(value\);/);
+  assert.match(direct[1], /readBuffer = value\.buffer\.byteLength >= BYOB单次读取上限 \? value\.buffer : new ArrayBuffer\(BYOB单次读取上限\);/);
+  assert.ok(direct[1].indexOf("await 下行发送器.直接发送(value);") < direct[1].indexOf("readBuffer ="),
+    "buffer must not be handed back to BYOB reader before direct send completes");
+});
+
+test("reused BYOB backing buffer preserves already-sent message snapshots", async () => {
+  const capacity = 64 * 1024;
+  let readBuffer = new ArrayBuffer(capacity);
+  const sent = [];
+  for (let i = 1; i <= 12; i++) {
+    const value = new Uint8Array(readBuffer, 0, 40 * 1024);
+    value.fill(i);
+    // WebSocket.send queues the bytes represented by the view at call time.
+    sent.push(value.slice());
+    await Promise.resolve(); // models the awaited direct-send boundary
+    readBuffer = value.buffer.byteLength >= capacity ? value.buffer : new ArrayBuffer(capacity);
+  }
+  for (let i = 0; i < sent.length; i++) {
+    assert.equal(sent[i][0], i + 1);
+    assert.equal(sent[i][sent[i].length - 1], i + 1);
+  }
+});
