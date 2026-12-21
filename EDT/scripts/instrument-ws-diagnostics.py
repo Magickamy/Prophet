@@ -188,33 +188,30 @@ replace_once("WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameByt
 replace_once("WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);", "if (WS诊断日志打印) WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);", "gate peak queued bytes")
 replace_once("WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);", "if (WS诊断日志打印) WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);", "gate peak queued frames")
 replace_once("const enqueuedAt = performance.now();", "const enqueuedAt = WS诊断日志打印 ? performance.now() : 0;", "gate enqueue clock")
-replace_once(
-    """const queueWait = performance.now() - enqueuedAt;
-			WS接收统计.queueWaitMs += queueWait;
-			if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
-			WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);""",
-    """if (WS诊断日志打印) {
-				const queueWait = performance.now() - enqueuedAt;
-				WS接收统计.queueWaitMs += queueWait;
-				记录WS延迟(WS队列等待延迟, queueWait);
-				WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
-			}""",
-    "gate queue wait timing"
-)
+if "if (WS诊断日志打印) {\n\t\t\t\tconst queueWait = performance.now() - enqueuedAt;" not in source:
+    replace_once(
+        "const queueWait = performance.now() - enqueuedAt;",
+        "if (WS诊断日志打印) {\n\t\t\t\tconst queueWait = performance.now() - enqueuedAt;",
+        "gate queue wait start"
+    )
+    replace_once(
+        "WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);",
+        "WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);\n\t\t\t}",
+        "gate queue wait end"
+    )
 replace_once("const processingStartedAt = performance.now();", "const processingStartedAt = WS诊断日志打印 ? performance.now() : 0;", "gate processing clock")
-replace_once(
-    """const elapsed = performance.now() - processingStartedAt;
-				WS接收统计.processingMs += elapsed;
-				if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
-				WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);""",
-    """if (WS诊断日志打印) {
-					const elapsed = performance.now() - processingStartedAt;
-					WS接收统计.processingMs += elapsed;
-					记录WS延迟(WS处理延迟, elapsed);
-					WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
-				}""",
-    "gate processing timing"
-)
+if "if (WS诊断日志打印) {\n\t\t\t\t\tconst elapsed = performance.now() - processingStartedAt;" not in source:
+    replace_once(
+        "const elapsed = performance.now() - processingStartedAt;",
+        "if (WS诊断日志打印) {\n\t\t\t\t\tconst elapsed = performance.now() - processingStartedAt;",
+        "gate processing timing start"
+    )
+    replace_once(
+        "WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);",
+        "WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);\n\t\t\t\t}",
+        "gate processing timing end"
+    )
+
 
 worker.write_text(source, encoding="utf-8")
 print("WebSocket diagnostics instrumentation is installed and idempotent; telemetry is gated by WS_DIAGNOSTICS.")
