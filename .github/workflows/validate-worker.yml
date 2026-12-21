@@ -26,8 +26,6 @@ on:
       - "EDT/scripts/test-xhttp-config.py"
       - "EDT/scripts/apply-dns-config.py"
       - "EDT/scripts/test-dns-config.py"
-      - "EDT/scripts/apply-dns-config.py"
-      - "EDT/scripts/test-dns-config.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -61,6 +59,8 @@ on:
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "EDT/scripts/apply-xhttp-config.py"
       - "EDT/scripts/test-xhttp-config.py"
+      - "EDT/scripts/apply-dns-config.py"
+      - "EDT/scripts/test-dns-config.py"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
