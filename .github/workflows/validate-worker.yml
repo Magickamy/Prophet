@@ -9,6 +9,8 @@ on:
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
+      - "EDT/scripts/bench-upload-queue.mjs"
+      - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/test-speed-test-routing.py"
@@ -50,6 +52,15 @@ jobs:
         run: bash -n EDT/scripts/benchmark-prophet.sh
       - name: Validate committed Worker source (no legacy source rewriting)
         run: node --input-type=module --check < _worker.js
+      - name: Apply upload buffer ownership fix
+        shell: bash
+        run: |
+          if grep -Fq '创建Grain收纳器(上行合包目标字节, true)' _worker.js; then
+            echo "Upload buffer ownership fix already applied."
+          else
+            git apply --check prophet-upload-buffer-fix.patch
+            git apply prophet-upload-buffer-fix.patch
+          fi
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
@@ -62,6 +73,10 @@ jobs:
         run: node --test EDT/scripts/test-websocket-transport.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Compare upload queue simulation before and after patch
+        run: |
+          git show HEAD:_worker.js > /tmp/worker-before.js
+          node EDT/scripts/bench-upload-queue.mjs /tmp/worker-before.js _worker.js
       - name: Commit and push validated Worker
         shell: bash
         run: |
@@ -71,7 +86,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add _worker.js
+          git add _worker.js EDT/scripts/test-upload-pipeline.mjs EDT/scripts/bench-upload-queue.mjs
           git commit -m "Improve WebSocket backpressure and downlink latency"
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: Package Worker source for direct Pages deployment
