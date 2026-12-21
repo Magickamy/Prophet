@@ -44,6 +44,9 @@ jobs:
       - name: Apply configurable DNS upstreams
         run: python3 EDT/scripts/apply-dns-config.py
 
+      - name: Verify configurable DNS patch idempotency
+        run: python3 EDT/scripts/apply-dns-config.py
+
       - name: Validate Worker
         id: meta
         shell: bash
