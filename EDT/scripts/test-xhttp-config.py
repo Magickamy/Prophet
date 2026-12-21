@@ -30,5 +30,7 @@ handler = source[handler_start:handler_end]
 assert "request.body.getReader()" in handler
 assert "socket.readable.pipeTo(响应流.writable" in handler
 assert "socket.writable" in handler
+assert "'Content-Type': 'text/event-stream'" in handler, "stream-one response must use SSE content type"
+assert "'Content-Type': 'application/octet-stream'" not in handler, "old non-SSE response header must be removed"
 
-print("XHTTP config/dispatch/stream-one invariants: PASS")
+print("XHTTP config/dispatch/stream-one SSE invariants: PASS")
