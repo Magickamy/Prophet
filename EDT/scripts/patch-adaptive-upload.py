@@ -32,7 +32,7 @@ replace_once(
 """	let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
 	const 更新合包目标 = (chunkBytes, now) => {
 		if (最近入队时间 !== null) {
-			const elapsed = Math.max(0.25, now - 最近入队时间);
+			const elapsed = Math.max(0.1, now - 最近入队时间);
 			const sampleRate = chunkBytes / elapsed;
 			入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.75 + sampleRate * 0.25 : sampleRate;
 		}
