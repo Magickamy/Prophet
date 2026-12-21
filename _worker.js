@@ -1333,7 +1333,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	try { (/** @type {any} */ (serverSock)).accept({ allowHalfOpen: true }) }
 	catch (_) { serverSock.accept() }
 	serverSock.binaryType = 'arraybuffer';
-	const WS下行统计 = { waitCount: 0, waitMs: 0, maxWaitMs: 0, maxBufferedAmount: 0, waitLatency: 创建WS延迟直方图() };
+	const WS下行统计 = WS诊断日志打印 ? { waitCount: 0, waitMs: 0, maxWaitMs: 0, maxBufferedAmount: 0, waitLatency: 创建WS延迟直方图() } : null;
 	let remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve(), wsDiagnostics: WS下行统计 };
 	const 失效远端连接 = () => 失效TCP连接世代(remoteConnWrapper);
 	let isDnsQuery = false;
@@ -1347,7 +1347,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	let WS显式队列字节 = 0, WS显式队列条目 = 0;
 	const WS诊断开始时间 = Date.now();
 	const WS接收统计 = { frames: 0, bytes: 0, maxFrameBytes: 0, peakQueuedBytes: 0, peakQueuedFrames: 0, queueWaitMs: 0, maxQueueWaitMs: 0, processingMs: 0, maxProcessingMs: 0 };
-	const WS队列等待延迟 = 创建WS延迟直方图(), WS处理延迟 = 创建WS延迟直方图();
+	const WS队列等待延迟 = WS诊断日志打印 ? 创建WS延迟直方图() : null, WS处理延迟 = WS诊断日志打印 ? 创建WS延迟直方图() : null;
 	let 判断协议类型 = null, 当前写入Socket = null, 远端写入器 = null;
 	let ss上下文 = null, ss初始化任务 = null;
 	let WS本地测速模式 = false, WS本地测速回包Socket = null;
@@ -1423,7 +1423,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			await remoteConnWrapper.retryConnect();
 		},
 		关闭连接: err => 处理WS显式传输错误(err),
-		名称: 'WS上行'
+		名称: 'WS上行',
+		启用诊断: WS诊断日志打印
 	});
 
 	const 写入远端 = async (chunk, allowRetry = true) => {
@@ -1783,7 +1784,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			kind,
 			...WS接收统计,
 			latency: { queueWait: 汇总WS延迟(WS队列等待延迟), processing: 汇总WS延迟(WS处理延迟) },
-			downlink: { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) },
+			downlink: WS下行统计 ? { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) } : null,
 			upload: 上行写入队列.统计(),
 			durationMs: timestamp - WS诊断开始时间,
 			timestamp
@@ -1818,7 +1819,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		追加WS显式传输任务(async () => {
 			const queueWait = performance.now() - enqueuedAt;
 			WS接收统计.queueWaitMs += queueWait;
-			记录WS延迟(WS队列等待延迟, queueWait);
+			if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
 			WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
 			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
 			WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
@@ -1828,7 +1829,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			finally {
 				const elapsed = performance.now() - processingStartedAt;
 				WS接收统计.processingMs += elapsed;
-				记录WS延迟(WS处理延迟, elapsed);
+				if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
 				WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
 			}
 		});
@@ -1857,7 +1858,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		WS显式传输链.then(() => {
 			const upload = 上行写入队列.统计();
 			if (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
-				const diagnosticRecord = { ...WS接收统计, latency: { queueWait: 汇总WS延迟(WS队列等待延迟), processing: 汇总WS延迟(WS处理延迟) }, downlink: { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) }, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };
+				const diagnosticRecord = { ...WS接收统计, latency: { queueWait: 汇总WS延迟(WS队列等待延迟), processing: 汇总WS延迟(WS处理延迟) }, downlink: WS下行统计 ? { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) } : null, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };
 				console.log('[WS诊断] ' + JSON.stringify(diagnosticRecord));
 				if (env?.KV && typeof env.KV.put === 'function' && ctx?.waitUntil) {
 					const key = 'wsdiag:' + diagnosticRecord.timestamp + ':' + crypto.randomUUID();
@@ -2788,7 +2789,7 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
-function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false }) {
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
@@ -2813,7 +2814,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let activeCompletions = null;
 	let drainWake = null;
 	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, activeWriteBytes: 0, maxActiveWriteBytes: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
-	const writeLatency = 创建WS延迟直方图();
+	const writeLatency = 启用诊断 ? 创建WS延迟直方图() : null;
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -2906,8 +2907,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 
 		const startWrite = item => {
 			const writeStartedAt = performance.now();
-			metrics.activeWriteBytes += item.chunk.byteLength;
-			metrics.maxActiveWriteBytes = Math.max(metrics.maxActiveWriteBytes, metrics.activeWriteBytes);
+			if (启用诊断) {
+				metrics.activeWriteBytes += item.chunk.byteLength;
+				metrics.maxActiveWriteBytes = Math.max(metrics.maxActiveWriteBytes, metrics.activeWriteBytes);
+			}
 			let writePromise;
 			try {
 				writePromise = Promise.resolve(writer.write(item.chunk));
@@ -2919,8 +2922,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				promise: writePromise.then(
 					() => {
 						const elapsed = performance.now() - writeStartedAt;
-						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-						记录WS延迟(writeLatency, elapsed);
+						if (启用诊断) {
+							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+							记录WS延迟(writeLatency, elapsed);
+						}
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
@@ -2928,8 +2933,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					},
 					error => {
 						const elapsed = performance.now() - writeStartedAt;
-						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-						记录WS延迟(writeLatency, elapsed);
+						if (启用诊断) {
+							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+							记录WS延迟(writeLatency, elapsed);
+						}
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
@@ -3080,7 +3087,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			if (!grain.字节数 && !draining) return;
 			await new Promise(resolve => idleResolvers.push(resolve));
 		},
-		统计() { return { ...metrics, writeLatency: 汇总WS延迟(writeLatency) }; },
+		统计() { return { ...metrics, writeLatency: 启用诊断 ? 汇总WS延迟(writeLatency) : null }; },
 		清空() {
 			closed = true;
 			clear();
