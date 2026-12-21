@@ -84,7 +84,7 @@ jobs:
       - name: Apply BYOB large-read buffer reuse candidate
         shell: bash
         run: |
-          if grep -Fq 'readBuffer = value.buffer.byteLength >= BYOB单次读取上限 ? value.buffer : new ArrayBuffer(BYOB单次读取上限);' _worker.js; then
+          if python3 -c 'import re,sys; s=open("_worker.js",encoding="utf-8").read(); sys.exit(0 if re.search(r"await 下行发送器\\.直接发送\\(value\\);\\s*readBuffer = value\\.buffer", s) else 1)'; then
             echo "BYOB large-read buffer reuse already applied."
           else
             git apply --check byob-large-buffer-reuse.patch
