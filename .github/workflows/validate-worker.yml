@@ -11,6 +11,7 @@ on:
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
       - "EDT/scripts/bench-grain-copy.mjs"
+      - "EDT/scripts/bench-byob-ownership.mjs"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -96,6 +97,8 @@ jobs:
           BASE_SHA="$(git merge-base origin/main HEAD)"
           git show "$BASE_SHA:_worker.js" > /tmp/worker-before.js
           node EDT/scripts/bench-grain-copy.mjs /tmp/worker-before.js _worker.js --assert-improvement
+      - name: Benchmark BYOB buffer ownership strategies (exploratory)
+        run: node EDT/scripts/bench-byob-ownership.mjs
       - name: Compare upload queue simulation before and after patch
         run: |
           BASE_SHA="$(git merge-base origin/main HEAD)"
