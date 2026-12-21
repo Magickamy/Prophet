@@ -2777,25 +2777,34 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 
 function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
 	const grain = 创建Grain收纳器(上行合包目标字节);
-	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
-	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
-	const 更新合包目标 = (chunkBytes, now) => {
-		if (最近入队时间) {
-			const elapsed = Math.max(1, now - 最近入队时间);
-			const sampleRate = elapsed > 8 ? 0 : chunkBytes / elapsed;
-			入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.65 + sampleRate * 0.35 : sampleRate;
+	const EWMA系数 = 0.25;
+	let 最近入队时间 = null, 入站速率EWMA = 0, 写入耗时EWMA = 0;
+	const 高精度时间 = () => typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+	const 更新入站速率 = (chunkBytes, now) => {
+		if (最近入队时间 !== null) {
+			const elapsed = Math.max(0.25, now - 最近入队时间);
+			const sampleRate = chunkBytes / elapsed;
+			入站速率EWMA = 入站速率EWMA
+				? 入站速率EWMA * (1 - EWMA系数) + sampleRate * EWMA系数
+				: sampleRate;
 		}
 		最近入队时间 = now;
-		const averageWriteMs = metrics.writeCount ? metrics.writeDurationMs / metrics.writeCount : 0;
-		if (averageWriteMs >= 8) 当前合包目标 = 合包目标最小字节;
-		else if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
-		else if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
-		else 当前合包目标 = 上行合包目标字节;
+	};
+	const 更新写入耗时 = durationMs => {
+		写入耗时EWMA = 写入耗时EWMA
+			? 写入耗时EWMA * (1 - EWMA系数) + durationMs * EWMA系数
+			: durationMs;
+	};
+	const 获取合包目标 = () => {
+		if (写入耗时EWMA >= 15 || 入站速率EWMA < 2048) return 16 * 1024;
+		if (写入耗时EWMA >= 3 || 入站速率EWMA < 8192) return 32 * 1024;
+		return 上行合包目标字节;
 	};
 	let draining = false;
 	let closed = false;
 	let drainTimer = null;
+	let batchFlushDue = false;
 	let idleResolvers = [];
 	let activeCompletions = null;
 	let drainWake = null;
@@ -2839,7 +2848,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 
 	const bundle = () => {
-		const packed = grain.合包(当前合包目标);
+		const packed = grain.合包(获取合包目标());
 		if (!packed) return null;
 		metrics.batches++;
 		metrics.batchBytes += packed.chunk.byteLength;
@@ -2863,10 +2872,6 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 
 	const drain = async () => {
 		if (draining || closed) return;
-		if (drainTimer) {
-			clearTimeout(drainTimer);
-			drainTimer = null;
-		}
 		draining = true;
 		const pending = [];
 		let writer = null;
@@ -2891,7 +2896,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		});
 
 		const startWrite = item => {
-			const writeStartedAt = Date.now();
+			const writeStartedAt = 高精度时间();
 			let writePromise;
 			try {
 				writePromise = Promise.resolve(writer.write(item.chunk));
@@ -2902,14 +2907,16 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				item,
 				promise: writePromise.then(
 					() => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = Math.max(0, 高精度时间() - writeStartedAt);
+						更新写入耗时(elapsed);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
 						return { entry, ok: true };
 					},
 					error => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = Math.max(0, 高精度时间() - writeStartedAt);
+						更新写入耗时(elapsed);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
@@ -2930,7 +2937,17 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					if (!writer) throw new Error(名称 + ': remote writer unavailable');
 				}
 
+				let event = null;
 				while (pending.length < 2 && !grain.为空 && !closed) {
+					if (pending.length === 1 && !batchFlushDue && grain.字节数 < 获取合包目标()) {
+						const nextEvent = await waitForNextEvent();
+						if (nextEvent.type === 'write') {
+							event = nextEvent;
+							break;
+						}
+						if (!batchFlushDue && grain.字节数 < 获取合包目标()) continue;
+					}
+					batchFlushDue = false;
 					const item = bundle();
 					if (!item) break;
 					startWrite(item);
@@ -2938,13 +2955,14 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 
 				if (!pending.length) break;
 
-				let event;
-				if (pending.length === 1 && grain.为空 && !closed) {
-					event = await waitForNextEvent();
-					if (event.type === 'queue') continue;
-				} else {
-					const result = await Promise.race(pending.map(entry => entry.promise));
-					event = { type: 'write', result };
+				if (!event) {
+					if (pending.length === 1 && grain.为空 && !closed) {
+						event = await waitForNextEvent();
+						if (event.type === 'queue') continue;
+					} else {
+						const result = await Promise.race(pending.map(entry => entry.promise));
+						event = { type: 'write', result };
+					}
 				}
 
 				if (event.result.ok) {
@@ -2997,7 +3015,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			activeCompletions = null;
 			signalDrain();
 			draining = false;
-			if (!closed && !grain.为空) drain();
+			if (!closed && !grain.为空 && batchFlushDue) drain();
 			else resolveIdle();
 		}
 	};
@@ -3008,7 +3026,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		if (!获取写入器() && !获取连接任务?.()) return false;
 		const chunk = 数据转Uint8Array(data);
 		if (!chunk.byteLength) return true;
-		更新合包目标(chunk.byteLength, Date.now());
+		更新入站速率(chunk.byteLength, 高精度时间());
 		const nextBytes = grain.字节数 + chunk.byteLength;
 		const nextItems = grain.条目数 + 1;
 		metrics.queuedBytes += chunk.byteLength;
@@ -3031,20 +3049,20 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		}
 		grain.收纳({ chunk, allowRetry, completions });
 		signalDrain();
-		if (!draining) {
-			const 达到合包阈值 = nextBytes >= 当前合包目标 || chunk.byteLength >= 当前合包目标;
-			if (达到合包阈值) {
-				if (drainTimer) {
-					clearTimeout(drainTimer);
-					drainTimer = null;
-				}
-				drain();
-			} else if (!drainTimer) {
-				drainTimer = setTimeout(() => {
-					drainTimer = null;
-					drain();
-				}, 合包最大等待毫秒);
-			}
+		const 达到合包阈值 = nextBytes >= 获取合包目标() || chunk.byteLength >= 获取合包目标();
+		if (达到合包阈值) {
+			if (drainTimer) clearTimeout(drainTimer);
+			drainTimer = null;
+			batchFlushDue = true;
+			if (draining) signalDrain();
+			else drain();
+		} else if (!drainTimer) {
+			drainTimer = setTimeout(() => {
+				drainTimer = null;
+				batchFlushDue = true;
+				if (draining) signalDrain();
+				else drain();
+			}, 合包最大等待毫秒);
 		}
 		return waitForFlush ? completionPromise.then(() => true) : true;
 	};

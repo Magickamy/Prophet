@@ -199,3 +199,30 @@ test("does not retry a failed chunk marked non-retryable", async () => {
   assert.equal(retryCount, 0);
   assert.equal(closeCount, 1);
 });
+
+
+test("holds small follow-up frames briefly so the in-flight window can coalesce them", async () => {
+  const writes = [];
+  let releaseFirst;
+  const writer = {
+    write(data) {
+      writes.push(data.byteLength);
+      if (writes.length === 1) return new Promise(resolve => { releaseFirst = resolve; });
+      return Promise.resolve();
+    },
+  };
+  const queue = createQueue({ getWriter: () => writer });
+  const smallChunk = () => new Uint8Array(4 * 1024);
+
+  queue.写入(smallChunk());
+  await waitFor(() => writes.length === 1, "first small write did not start");
+  queue.写入(smallChunk());
+  queue.写入(smallChunk());
+
+  await waitFor(() => writes.length === 2, "coalesced follow-up write did not start");
+  assert.equal(writes[1], 8 * 1024, "two 4 KiB frames should be coalesced after the bounded wait");
+
+  releaseFirst();
+  await queue.等待空();
+  assert.equal(writes.length, 2);
+});
