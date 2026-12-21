@@ -20,11 +20,12 @@ test("ingress queue retains active frame bytes until handler completion", () => 
   assert.ok(byteRelease > handler, "queued bytes must be released after handler completion");
   assert.ok(itemRelease > handler, "queued frame count must be released after handler completion");
 
-  const activeRelease = source.lastIndexOf("} finally {", handler);
-  assert.ok(activeRelease > source.indexOf("追加WS显式传输任务(async () =>", handler - 5000),
-    "release must be protected by the task's finally block");
-  assert.ok(byteRelease > activeRelease && itemRelease > activeRelease,
-    "both counters must be decremented in the finally block");
+  const innerFinally = source.indexOf("} finally {", handler);
+  const taskFinally = source.indexOf("} finally {", innerFinally + 1);
+  assert.ok(innerFinally > handler, "handler must be protected by its processing finally block");
+  assert.ok(taskFinally > innerFinally, "task must have an outer finally block");
+  assert.ok(byteRelease > taskFinally && itemRelease > taskFinally,
+    "both counters must be decremented in the outer finally block");
 });
 
 test("ingress hard caps remain enforced", () => {
