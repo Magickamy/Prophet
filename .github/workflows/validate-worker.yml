@@ -24,6 +24,8 @@ on:
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "EDT/scripts/apply-xhttp-config.py"
       - "EDT/scripts/test-xhttp-config.py"
+      - "EDT/scripts/apply-dns-config.py"
+      - "EDT/scripts/test-dns-config.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -57,6 +59,8 @@ on:
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "EDT/scripts/apply-xhttp-config.py"
       - "EDT/scripts/test-xhttp-config.py"
+      - "EDT/scripts/apply-dns-config.py"
+      - "EDT/scripts/test-dns-config.py"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
@@ -115,8 +119,12 @@ jobs:
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply XHTTP stream-one Cloudflare compatibility config
         run: python3 EDT/scripts/apply-xhttp-config.py
+      - name: Apply configurable DNS upstreams
+        run: python3 EDT/scripts/apply-dns-config.py
       - name: Test XHTTP config and streaming invariants
         run: python3 EDT/scripts/test-xhttp-config.py
+      - name: Test configurable DNS upstreams
+        run: python3 EDT/scripts/test-dns-config.py
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
