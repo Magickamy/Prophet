@@ -1,0 +1,20 @@
+diff --git a/_worker.js b/_worker.js
+--- a/_worker.js
++++ b/_worker.js
+@@ -2639,9 +2639,13 @@ async function WebSocket发送并等待(webSocket, payload, diagnostics = null) {
+ 	if (typeof webSocket.bufferedAmount === 'number' && diagnostics) diagnostics.maxBufferedAmount = Math.max(diagnostics.maxBufferedAmount, webSocket.bufferedAmount);
+ 	if (typeof webSocket.bufferedAmount === 'number' && webSocket.bufferedAmount > WS发送积压高水位字节) {
+ 		const 开始等待时间 = performance.now();
++		let 轮询间隔毫秒 = 1;
++		let 上次积压字节 = webSocket.bufferedAmount;
+ 		if (diagnostics) diagnostics.waitCount++;
+ 		while (webSocket.readyState === WebSocket.OPEN && webSocket.bufferedAmount > WS发送积压低水位字节) {
+ 			if (performance.now() - 开始等待时间 > 30000) throw new Error('WebSocket send buffer stalled for 30 seconds');
+-			await new Promise(resolve => setTimeout(resolve, 1));
++			await new Promise(resolve => setTimeout(resolve, 轮询间隔毫秒));
++			const 当前积压字节 = webSocket.bufferedAmount;
++			轮询间隔毫秒 = 当前积压字节 < 上次积压字节 ? 1 : Math.min(2, 轮询间隔毫秒 + 1);
++			上次积压字节 = 当前积压字节;
+ 		}
+ 		if (webSocket.readyState !== WebSocket.OPEN) throw new Error('WebSocket closed while waiting for send buffer');
+ 		const waitMs = performance.now() - 开始等待时间;
