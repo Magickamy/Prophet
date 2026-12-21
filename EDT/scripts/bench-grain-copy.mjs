@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 
 const START = "function 创建Grain收纳器(";
-const END = "\\nfunction 创建上行Grain合包流";
+const END = "\nfunction 创建上行Grain合包流";
 function loadFactory(path) {
   const source = readFileSync(path, "utf8");
   const start = source.indexOf(START);
   const end = source.indexOf(END, start);
   assert.ok(start >= 0 && end > start, "missing Grain collector in " + path);
-  return vm.runInNewContext(source.slice(start, end) + "\\n创建Grain收纳器", { Uint8Array, ArrayBuffer });
+  return vm.runInNewContext(source.slice(start, end) + "\n创建Grain收纳器", { Uint8Array, ArrayBuffer });
 }
 
 const ITERATIONS = Number(process.env.GRAIN_BENCH_ITERATIONS) || 5000;
