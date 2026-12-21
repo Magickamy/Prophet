@@ -27,6 +27,7 @@ on:
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
+      - "EDT/scripts/bench-grain-copy.mjs"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-speed-test-routing.py"
       - "EDT/scripts/patch-websocket-transport.py"
