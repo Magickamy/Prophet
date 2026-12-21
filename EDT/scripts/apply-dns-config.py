@@ -13,83 +13,48 @@ def replace_once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
 
+# Keep resolver settings isolated per Request; never use mutable module-global values.
 replace_once(
-    "\t\tconst host = hosts[0];",
-    "\t\tconst host = hosts[0];\n\t\tconst DNS_FORWARD_UPSTREAM = 解析DNS上游(env.DNS_FORWARD_UPSTREAM);\n\t\tconst DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);",
-    "request-scoped DNS settings",
+    "let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;",
+    "let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;\nconst DNS请求设置 = new WeakMap();",
+    "request-keyed DNS settings map",
+)
+replace_once(
+    "\t\tconst DNS_FORWARD_UPSTREAM = 解析DNS上游(env.DNS_FORWARD_UPSTREAM);\n\t\tconst DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);",
+    "\t\tDNS请求设置.set(request, { forwarding: 解析DNS上游(env.DNS_FORWARD_UPSTREAM), doh: 解析DoH地址(env.DNS_DOH_URL) });",
+    "request-scoped DNS environment settings",
 )
 
+# Forwarding receives the original Request and retrieves its own DNS-over-TCP upstream.
+replace_once(
+    "async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null, DNS上游 = { hostname: '8.8.4.4', port: 53 }) {",
+    "async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null) {\n\tconst DNS上游 = DNS请求设置.get(request)?.forwarding || { hostname: '8.8.4.4', port: 53 };",
+    "request-scoped DNS forwarding",
+)
+
+# Remove accidental lexical references from top-level transport handlers.
 for old, new, label in [
-    ("await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接)", "await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "admin TURN DNS"),
-    ("await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接)", "await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "admin SSTP DNS"),
-    ("forwardataudp(首包.rawData, 叉桥, udpRespHeader, request)", "forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "XHTTP first DNS packet"),
-    ("forwardataudp(value, 叉桥, udpRespHeader, request)", "forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "XHTTP DNS packet"),
-    ("forwardataudp(payload, grpcBridge, null, request)", "forwardataudp(payload, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "gRPC DNS payload"),
-    ("forwardataudp(rawData, grpcBridge, null, request)", "forwardataudp(rawData, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "gRPC DNS frame"),
-    ("forwardataudp(chunk, serverSock, null, request)", "forwardataudp(chunk, serverSock, null, request, null, DNS_FORWARD_UPSTREAM)", "WebSocket DNS chunk"),
-    ("forwardataudp(rawData, serverSock, respHeader, request)", "forwardataudp(rawData, serverSock, respHeader, request, null, DNS_FORWARD_UPSTREAM)", "WebSocket DNS first frame"),
-    ("DoH查询(address, 'A')", "DoH查询(address, 'A', DNS_DOH_URL)", "preload A lookup"),
-    ("DoH查询(address, 'AAAA')", "DoH查询(address, 'AAAA', DNS_DOH_URL)", "preload AAAA lookup"),
-    ("turnConnect(ctx代理参数, host, portNum, TCP连接)", "turnConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL)", "TURN outbound DNS"),
-    ("sstpConnect(ctx代理参数, host, portNum, TCP连接)", "sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL)", "SSTP outbound DNS"),
-    ("解析地址端口(ctx反代IP, host, yourUUID)", "解析地址端口(ctx反代IP, host, yourUUID, DNS_DOH_URL)", "proxy IP DNS"),
-    ("async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null) {", "async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null, DNS上游 = { hostname: '8.8.4.4', port: 53 }) {", "DNS forwarder signature"),
-    ("log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> 8.8.4.4:53`);", "log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> ${DNS上游.hostname}:${DNS上游.port}`);", "DNS forwarder log"),
-    ("const tcpSocket = TCP连接({ hostname: '8.8.4.4', port: 53 });", "const tcpSocket = TCP连接({ hostname: DNS上游.hostname, port: DNS上游.port });", "DNS upstream socket"),
-    ("async function turnConnect(proxy, targetHost, targetPort, TCP连接) {", "async function turnConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {", "TURN signature"),
-    ("DoH查询(resolvedTargetHost, 'A')", "DoH查询(resolvedTargetHost, 'A', DoH解析服务)", "TURN DoH"),
-    ("async function sstpConnect(proxy, targetHost, targetPort, TCP连接) {", "async function sstpConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {", "SSTP signature"),
-    ("DoH查询(target, 'A')", "DoH查询(target, 'A', DoH解析服务)", "SSTP DoH"),
-    ("async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000') {", "async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000', DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {", "proxy IP resolver signature"),
-    ("DoH查询(地址, 'TXT')", "DoH查询(地址, 'TXT', DoH解析服务)", "proxy TXT lookup"),
-    ("DoH查询(地址, 'A')", "DoH查询(地址, 'A', DoH解析服务)", "proxy A lookup"),
-    ("DoH查询(地址, 'AAAA')", "DoH查询(地址, 'AAAA', DoH解析服务)", "proxy AAAA lookup"),
+    ("forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(首包.rawData, 叉桥, udpRespHeader, request)", "XHTTP first DNS call"),
+    ("forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(value, 叉桥, udpRespHeader, request)", "XHTTP DNS call"),
+    ("forwardataudp(payload, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(payload, grpcBridge, null, request)", "gRPC DNS payload call"),
+    ("forwardataudp(rawData, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(rawData, grpcBridge, null, request)", "gRPC DNS frame call"),
+    ("forwardataudp(chunk, serverSock, null, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(chunk, serverSock, null, request)", "WebSocket DNS chunk call"),
+    ("forwardataudp(rawData, serverSock, respHeader, request, null, DNS_FORWARD_UPSTREAM)", "forwardataudp(rawData, serverSock, respHeader, request)", "WebSocket DNS first frame call"),
+    ("\t\t}, DNS_FORWARD_UPSTREAM);", "\t\t});", "Trojan DNS callback"),
+    ("DoH查询(address, 'A', DNS_DOH_URL)", "DoH查询(address, 'A', DNS请求设置.get(request)?.doh)", "preload A lookup"),
+    ("DoH查询(address, 'AAAA', DNS_DOH_URL)", "DoH查询(address, 'AAAA', DNS请求设置.get(request)?.doh)", "preload AAAA lookup"),
+    ("await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)", "admin TURN resolver"),
+    ("await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)", "admin SSTP resolver"),
+    ("turnConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL)", "turnConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh)", "TURN resolver"),
+    ("sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL)", "sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh)", "SSTP resolver"),
+    ("解析地址端口(ctx反代IP, host, yourUUID, DNS_DOH_URL)", "解析地址端口(ctx反代IP, host, yourUUID, DNS请求设置.get(request)?.doh)", "proxy IP resolver"),
 ]:
     replace_once(old, new, label)
 
-call = "await forwardataudp(tcpDNS查询, webSocket, null, request, (dnsRespChunk) => {"
-start = source.index(call)
-callback_end = source.index("\n\t\t}", start)
-callback_tail = source[callback_end:callback_end + 80]
-if "DNS_FORWARD_UPSTREAM);" not in callback_tail:
-    end = source.index("\n\t\t});", start)
-    source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_FORWARD_UPSTREAM);", 1)
+if "DNS_FORWARD_UPSTREAM" in source:
+    raise SystemExit("Unexpected unresolved DNS_FORWARD_UPSTREAM reference remains")
+if "DNS_DOH_URL" in source:
+    raise SystemExit("Unexpected unresolved DNS_DOH_URL reference remains")
 
-replace_once(
-    "const 缓存键 = `${规范化域名}:${规范化记录类型}`;",
-    "const 缓存键 = DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型;",
-    "resolver-specific DoH cache key",
-)
-
-helpers = """function 解析DNS上游(value) {
-\tconst fallback = { hostname: '8.8.4.4', port: 53 };
-\tif (typeof value !== 'string' || !value.trim()) return fallback;
-\ttry {
-\t\tconst url = new URL(`tcp://${value.trim()}`);
-\t\tconst hostname = url.hostname.replace(/^\\[|\\]$/g, '');
-\t\tconst port = url.port ? Number(url.port) : 53;
-\t\tif (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (url.pathname && url.pathname !== '/') || url.search || url.hash || url.username || url.password) throw new Error('invalid DNS upstream');
-\t\treturn { hostname, port };
-\t} catch (error) {
-\t\tconsole.warn(`[DNS配置] DNS_FORWARD_UPSTREAM نامعتبر است؛ استفاده از 8.8.4.4:53: ${error.message}`);
-\t\treturn fallback;
-\t}
-}
-function 解析DoH地址(value) {
-\tconst fallback = 'https://cloudflare-dns.com/dns-query';
-\tif (typeof value !== 'string' || !value.trim()) return fallback;
-\ttry {
-\t\tconst url = new URL(value.trim());
-\t\tif (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw new Error('DoH endpoint must use HTTPS without embedded credentials');
-\t\treturn url.toString();
-\t} catch (error) {
-\t\tconsole.warn(`[DNS配置] DNS_DOH_URL نامعتبر است؛ استفاده از Cloudflare DoH: ${error.message}`);
-\t\treturn fallback;
-\t}
-}
-"""
-replace_once("const DoH缓存 = {};", helpers + "const DoH缓存 = {};", "DNS configuration helpers")
-
-# The UDP DNS-over-TCP adapter has a response wrapper; pass the request-scoped upstream after it.
 path.write_text(source, encoding="utf-8")
-print("Applied request-scoped DNS_FORWARD_UPSTREAM and DNS_DOH_URL settings.")
+print("Applied request-keyed DNS_FORWARD_UPSTREAM and DNS_DOH_URL settings.")
