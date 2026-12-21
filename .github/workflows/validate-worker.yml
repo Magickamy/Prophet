@@ -38,6 +38,8 @@ on:
       - "EDT/scripts/test-ws-backpressure-poll.mjs"
       - "EDT/scripts/bench-ws-backpressure-poll.mjs"
       - "EDT/scripts/apply-ws-backpressure-poll.py"
+      - "ws-ingress-active-frame.patch"
+      - "EDT/scripts/test-ws-ingress-accounting.mjs"
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
