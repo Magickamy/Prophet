@@ -22,6 +22,8 @@ on:
       - "EDT/scripts/apply-ws-ingress-accounting.py"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
+      - "EDT/scripts/apply-xhttp-config.py"
+      - "EDT/scripts/test-xhttp-config.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -53,6 +55,8 @@ on:
       - "EDT/scripts/patch-admin-proxy.py"
       - ".github/workflows/validate-worker.yml"
       - "EDT/scripts/test-ws-diagnostics.mjs"
+      - "EDT/scripts/apply-xhttp-config.py"
+      - "EDT/scripts/test-xhttp-config.py"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
@@ -109,6 +113,10 @@ jobs:
         run: python3 EDT/scripts/apply-ws-ingress-accounting.py
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
+      - name: Apply XHTTP stream-one Cloudflare compatibility config
+        run: python3 EDT/scripts/apply-xhttp-config.py
+      - name: Test XHTTP config and streaming invariants
+        run: python3 EDT/scripts/test-xhttp-config.py
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
@@ -162,7 +170,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add _worker.js
-          git commit -m "Gate optional WebSocket diagnostics"
+          git commit -m "Enable XHTTP stream-one without gRPC content type"
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: Install Xray benchmark client
         if: github.event_name == 'workflow_dispatch' && inputs.run_live_benchmark == true
