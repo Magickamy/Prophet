@@ -152,9 +152,10 @@ replace_once(
 
 
 # Expose recent diagnostics through the authenticated admin API.
-replace_once(
-    "} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')",
-    """} else if (访问路径 === 'admin/ws-diagnostics') {
+if "访问路径 === 'admin/ws-diagnostics'" not in source:
+    replace_once(
+        "} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')",
+        """} else if (访问路径 === 'admin/ws-diagnostics') {
 						if (!env.KV || typeof env.KV.list !== 'function') return new Response(JSON.stringify({ error: 'KV list binding unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
 						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
 						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
@@ -171,8 +172,14 @@ replace_once(
 							return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
 						}
 					} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')""",
-    "authenticated diagnostics reader route"
-)
+        "authenticated diagnostics reader route"
+    )
+else:
+    replace_once(
+        "const listing = await env.KV.list({ prefix: 'wsdiag:', limit });",
+        "const listing = await env.KV.list({ prefix: 'wsdiag:', limit: 1000 });",
+        "bound diagnostics KV scan"
+    )
 
 # Keep the normal data path free of diagnostics-only counters and clock reads.
 replace_once("WS接收统计.frames++;", "if (WS诊断日志打印) WS接收统计.frames++;", "gate frame counter")
