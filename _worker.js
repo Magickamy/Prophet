@@ -1833,24 +1833,32 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		if (WS诊断日志打印) WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
 		const enqueuedAt = WS诊断日志打印 ? performance.now() : 0;
 		追加WS显式传输任务(async () => {
-			if (WS诊断日志打印) {
-				const queueWait = performance.now() - enqueuedAt;
-				WS接收统计.queueWaitMs += queueWait;
-				if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
-				WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
-			}
-			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
-			WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
-			if (WS显式传输失败) return;
-			const processingStartedAt = WS诊断日志打印 ? performance.now() : 0;
-			try { await 处理WS入站数据(data); }
-			finally {
+			try {
 				if (WS诊断日志打印) {
-					const elapsed = performance.now() - processingStartedAt;
-					WS接收统计.processingMs += elapsed;
-					if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
-					WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+					if (WS诊断日志打印) {
+				const queueWait = performance.now() - enqueuedAt;
+					WS接收统计.queueWaitMs += queueWait;
+					if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
+					WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
+			}
 				}
+				if (WS显式传输失败) return;
+				const processingStartedAt = WS诊断日志打印 ? performance.now() : 0;
+				try { await 处理WS入站数据(data); }
+				finally {
+					if (WS诊断日志打印) {
+						if (WS诊断日志打印) {
+					const elapsed = performance.now() - processingStartedAt;
+						WS接收统计.processingMs += elapsed;
+						if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
+						WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+				}
+					}
+				}
+			} finally {
+				// Count the currently processing frame until its handler releases the data.
+				WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
+				WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
 			}
 		});
 	};
