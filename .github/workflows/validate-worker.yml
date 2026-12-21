@@ -19,6 +19,7 @@ on:
       - "EDT/scripts/apply-ws-backpressure-poll.py"
       - "ws-ingress-active-frame.patch"
       - "EDT/scripts/test-ws-ingress-accounting.mjs"
+      - "EDT/scripts/apply-ws-ingress-accounting.py"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -40,6 +41,7 @@ on:
       - "EDT/scripts/apply-ws-backpressure-poll.py"
       - "ws-ingress-active-frame.patch"
       - "EDT/scripts/test-ws-ingress-accounting.mjs"
+      - "EDT/scripts/apply-ws-ingress-accounting.py"
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
@@ -104,7 +106,7 @@ jobs:
       - name: Apply adaptive WebSocket backpressure polling candidate
         run: python3 EDT/scripts/apply-ws-backpressure-poll.py
       - name: Apply WebSocket ingress active-frame accounting fix
-        run: git apply ws-ingress-active-frame.patch
+        run: python3 EDT/scripts/apply-ws-ingress-accounting.py
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
