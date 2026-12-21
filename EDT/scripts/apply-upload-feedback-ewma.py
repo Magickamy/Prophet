@@ -24,20 +24,24 @@ else:
         anchors[0] + "\n\tlet 写入耗时EWMA = 0;",
         1,
     )
-    source = source.replace(anchors[4], "let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;", 1)
-    source = source.replace(anchors[5], "if (最近入队时间 !== null) {", 1)
-    source = source.replace(anchors[6], "const elapsed = Math.max(0.1, now - 最近入队时间);", 1)
     source = source.replace(
         anchors[1],
+        "let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;",
+        1,
+    )
+    source = source.replace(anchors[2], "if (最近入队时间 !== null) {", 1)
+    source = source.replace(anchors[3], "const elapsed = Math.max(0.1, now - 最近入队时间);", 1)
+    source = source.replace(
+        anchors[4],
         "const averageWriteMs = 写入耗时EWMA;",
         1,
     )
     source = source.replace(
-        anchors[2],
-        anchors[2] + "\n\t\t\t\t\t\t写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;",
+        anchors[5],
+        anchors[5] + "\\n\\t\\t\\t\\t\\t\\t写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;",
     )
     source = source.replace(
-        anchors[3],
+        anchors[6],
         "更新合包目标(chunk.byteLength, performance.now());",
         1,
     )
