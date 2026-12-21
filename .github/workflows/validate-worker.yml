@@ -11,6 +11,7 @@ on:
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
       - "EDT/scripts/instrument-ws-diagnostics.py"
+      - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -30,6 +31,7 @@ on:
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/patch-admin-proxy.py"
       - ".github/workflows/validate-worker.yml"
+      - "EDT/scripts/test-ws-diagnostics.mjs"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
@@ -85,6 +87,8 @@ jobs:
         run: node --test EDT/scripts/test-websocket-transport.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Test WebSocket diagnostics histograms
+        run: node --test EDT/scripts/test-ws-diagnostics.mjs
       - name: Compare upload queue simulation before and after patch
         run: |
           git show HEAD:_worker.js > /tmp/worker-before.js
