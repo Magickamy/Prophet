@@ -24,6 +24,7 @@ on:
     branches:
       - main
     paths:
+      - "EDT/scripts/bench-byob-ownership.mjs"
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
