@@ -2775,21 +2775,21 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
-function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {
+function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 获取当前时间 = () => typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now() }) {
 	const grain = 创建Grain收纳器(上行合包目标字节);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
-	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
+	let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
 	const 更新合包目标 = (chunkBytes, now) => {
-		if (最近入队时间) {
-			const elapsed = Math.max(1, now - 最近入队时间);
-			const sampleRate = elapsed > 8 ? 0 : chunkBytes / elapsed;
-			入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.65 + sampleRate * 0.35 : sampleRate;
+		if (最近入队时间 !== null) {
+			const elapsed = Math.max(0.1, now - 最近入队时间);
+			const sampleRate = chunkBytes / elapsed;
+			入站速率EWMA = 入站速率EWMA ? 入站速率EWMA * 0.75 + sampleRate * 0.25 : sampleRate;
 		}
 		最近入队时间 = now;
-		const averageWriteMs = metrics.writeCount ? metrics.writeDurationMs / metrics.writeCount : 0;
-		if (averageWriteMs >= 8) 当前合包目标 = 合包目标最小字节;
-		else if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
+		const writeLatencyMs = metrics.writeLatencyEwmaMs;
+		if (writeLatencyMs >= 8) 当前合包目标 = 合包目标最小字节;
+		else if (writeLatencyMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
 		else if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
 		else 当前合包目标 = 上行合包目标字节;
 	};
@@ -2799,7 +2799,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let idleResolvers = [];
 	let activeCompletions = null;
 	let drainWake = null;
-	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
+	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, writeLatencyEwmaMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -2891,7 +2891,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		});
 
 		const startWrite = item => {
-			const writeStartedAt = Date.now();
+			const writeStartedAt = 获取当前时间();
 			let writePromise;
 			try {
 				writePromise = Promise.resolve(writer.write(item.chunk));
@@ -2902,16 +2902,18 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				item,
 				promise: writePromise.then(
 					() => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = Math.max(0, 获取当前时间() - writeStartedAt);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
+						metrics.writeLatencyEwmaMs = metrics.writeCount === 1 ? elapsed : metrics.writeLatencyEwmaMs * 0.75 + elapsed * 0.25;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
 						return { entry, ok: true };
 					},
 					error => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = Math.max(0, 获取当前时间() - writeStartedAt);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
+						metrics.writeLatencyEwmaMs = metrics.writeCount === 1 ? elapsed : metrics.writeLatencyEwmaMs * 0.75 + elapsed * 0.25;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
 						return { entry, ok: false, error };
 					}
@@ -3008,7 +3010,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		if (!获取写入器() && !获取连接任务?.()) return false;
 		const chunk = 数据转Uint8Array(data);
 		if (!chunk.byteLength) return true;
-		更新合包目标(chunk.byteLength, Date.now());
+		更新合包目标(chunk.byteLength, 获取当前时间());
 		const nextBytes = grain.字节数 + chunk.byteLength;
 		const nextItems = grain.条目数 + 1;
 		metrics.queuedBytes += chunk.byteLength;
@@ -3060,7 +3062,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			if (!grain.字节数 && !draining) return;
 			await new Promise(resolve => idleResolvers.push(resolve));
 		},
-		统计() { return { ...metrics }; },
+		统计() { return { ...metrics, adaptiveBatchBytes: 当前合包目标, ingressBytesPerMs: 入站速率EWMA }; },
 		清空() {
 			closed = true;
 			clear();

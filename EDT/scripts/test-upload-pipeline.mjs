@@ -52,6 +52,7 @@ function createQueue(options) {
     重试连接: options.retryConnection,
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
+    获取当前时间: options.now,
   });
 }
 
@@ -198,4 +199,25 @@ test("does not retry a failed chunk marked non-retryable", async () => {
 
   assert.equal(retryCount, 0);
   assert.equal(closeCount, 1);
+});
+
+
+test("adaptive batching recovers from idle gaps and follows a later sustained burst", async () => {
+  let now = 0;
+  const writer = { write() { return Promise.resolve(); } };
+  const queue = createQueue({ getWriter: () => writer, now: () => now });
+
+  for (let i = 0; i < 6; i++) {
+    now += 20;
+    queue.写入(new Uint8Array(1024));
+  }
+  assert.equal(queue.统计().adaptiveBatchBytes, 16 * 1024);
+
+  for (let i = 0; i < 6; i++) {
+    now += 0.05;
+    queue.写入(new Uint8Array(1024));
+  }
+  assert.equal(queue.统计().adaptiveBatchBytes, 64 * 1024);
+  assert.ok(queue.统计().ingressBytesPerMs > 8192);
+  await queue.等待空();
 });
