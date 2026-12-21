@@ -50,6 +50,17 @@ start = source.index(call)
 end = source.index("\n\t\t});", start)
 source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_UDP_UPSTREAM);", 1)
 
+replace_once(
+    "if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || url.pathname !== '/' || url.username || url.password) throw new Error('invalid DNS upstream');",
+    "if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (url.pathname && url.pathname !== '/') || url.search || url.hash || url.username || url.password) throw new Error('invalid DNS upstream');",
+    "DNS upstream URL validation",
+)
+replace_once(
+    "const 缓存键 = `${规范化域名}:${规范化记录类型}`;",
+    "const 缓存键 = DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型;",
+    "resolver-specific DoH cache key",
+)
+
 helpers = """function 解析DNS上游(value) {
 \tconst fallback = { hostname: '8.8.4.4', port: 53 };
 \tif (typeof value !== 'string' || !value.trim()) return fallback;
