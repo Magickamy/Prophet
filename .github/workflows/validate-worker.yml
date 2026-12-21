@@ -17,6 +17,9 @@ on:
       - "EDT/scripts/test-ws-backpressure-poll.mjs"
       - "EDT/scripts/bench-ws-backpressure-poll.mjs"
       - "EDT/scripts/apply-ws-backpressure-poll.py"
+      - "ws-ingress-active-frame.patch"
+      - "EDT/scripts/test-ws-ingress-accounting.mjs"
+      - "EDT/scripts/apply-ws-ingress-accounting.py"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -36,6 +39,9 @@ on:
       - "EDT/scripts/test-ws-backpressure-poll.mjs"
       - "EDT/scripts/bench-ws-backpressure-poll.mjs"
       - "EDT/scripts/apply-ws-backpressure-poll.py"
+      - "ws-ingress-active-frame.patch"
+      - "EDT/scripts/test-ws-ingress-accounting.mjs"
+      - "EDT/scripts/apply-ws-ingress-accounting.py"
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
@@ -99,6 +105,8 @@ jobs:
           fi
       - name: Apply adaptive WebSocket backpressure polling candidate
         run: python3 EDT/scripts/apply-ws-backpressure-poll.py
+      - name: Apply WebSocket ingress active-frame accounting fix
+        run: python3 EDT/scripts/apply-ws-ingress-accounting.py
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
@@ -109,6 +117,8 @@ jobs:
         run: python3 EDT/scripts/test-speed-test-routing.py
       - name: Check Worker syntax
         run: node --input-type=module --check < _worker.js
+      - name: Test WebSocket ingress queue accounting
+        run: node --test EDT/scripts/test-ws-ingress-accounting.mjs
       - name: Test WebSocket transport backpressure
         run: node --test EDT/scripts/test-websocket-transport.mjs
       - name: Test adaptive WebSocket backpressure polling
