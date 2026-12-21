@@ -29,6 +29,7 @@ on:
     branches:
       - main
     paths:
+      - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
       - "EDT/scripts/bench-byob-large-reuse.mjs"
       - "byob-large-buffer-reuse.patch"
