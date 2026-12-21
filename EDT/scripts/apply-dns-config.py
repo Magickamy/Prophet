@@ -6,6 +6,8 @@ source = path.read_text(encoding="utf-8")
 
 def replace_once(old, new, label):
     global source
+    if new in source:
+        return
     count = source.count(old)
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
@@ -47,8 +49,11 @@ for old, new, label in [
 
 call = "await forwardataudp(tcpDNS查询, webSocket, null, request, (dnsRespChunk) => {"
 start = source.index(call)
-end = source.index("\n\t\t});", start)
-source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_FORWARD_UPSTREAM);", 1)
+callback_end = source.index("\n\t\t}", start)
+callback_tail = source[callback_end:callback_end + 80]
+if "DNS_FORWARD_UPSTREAM);" not in callback_tail:
+    end = source.index("\n\t\t});", start)
+    source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_FORWARD_UPSTREAM);", 1)
 
 replace_once(
     "const 缓存键 = `${规范化域名}:${规范化记录类型}`;",
