@@ -6,6 +6,12 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/publish-worker-release.yml"
+      - "_worker.js"
+      - "EDT/scripts/test-websocket-transport.mjs"
+      - "EDT/scripts/test-upload-pipeline.mjs"
+      - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
+      - "EDT/scripts/test-ws-diagnostics.mjs"
+      - "EDT/scripts/test-ws-ingress-accounting.mjs"
 
 permissions:
   contents: write
@@ -36,6 +42,9 @@ jobs:
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
+          node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
+          node --test EDT/scripts/test-ws-diagnostics.mjs
+          if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
           TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
