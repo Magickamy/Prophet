@@ -1,4 +1,4 @@
-const Version = '2026-12-21 00:45:00';
+const Version = '2026-12-21 16:45:00';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -5104,7 +5104,8 @@ function 获取传输协议配置(配置 = {}) {
 		"xPaddingMethod": "tokenish",
 		"xPaddingPlacement": "queryInHeader",
 		"xPaddingHeader": 本机标识头,
-		"xPaddingKey": 本机标识键
+		"xPaddingKey": 本机标识键,
+		"noGRPCHeader": true
 	};
 	if (配置.连接复用.启用 === true) 叉混淆JSON.xmux = 配置.连接复用.xmux;
 	return {
