@@ -12,6 +12,8 @@ on:
       - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "EDT/scripts/test-ws-ingress-accounting.mjs"
+      - "EDT/scripts/test-xhttp-config.py"
+      - "EDT/scripts/apply-xhttp-config.py"
 
 permissions:
   contents: write
@@ -34,17 +36,22 @@ jobs:
         with:
           node-version: 24
 
+      - name: Apply XHTTP Cloudflare compatibility patch
+        run: python3 EDT/scripts/apply-xhttp-config.py
+
       - name: Validate Worker
         id: meta
         shell: bash
         run: |
           set -euo pipefail
+          python3 EDT/scripts/test-xhttp-config.py
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
           node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
           node --test EDT/scripts/test-ws-diagnostics.mjs
           if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi
+          python3 EDT/scripts/test-xhttp-config.py
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
           TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
@@ -80,6 +87,7 @@ jobs:
           - Source commit: $SOURCE_SHA
           - Transport: VLESS + WebSocket + TLS
           - WebSocket path: /members/=
+          - XHTTP mode: stream-one, with noGRPCHeader to avoid gRPC-only edge handling.
           - Upload batching: adaptive 16/32/64 KiB targets, maximum 2 ms coalescing delay.
           - WebSocket ingress memory accounting includes the active frame until processing completes.
           - ZIP contains the exact _worker.js at archive root, ready as the Pages Worker upload package.
