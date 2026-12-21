@@ -6,8 +6,17 @@ import assert from "node:assert/strict";
 
 const cut = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
-async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, total = 4 << 20 }) {
-  const src = readFileSync(path, "utf8");
+async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, total = 4 << 20, maxPending = 2, batchMin = 16 * 1024, batchMid = 32 * 1024, batchMax = 64 * 1024 }) {
+  let src = readFileSync(path, "utf8");
+  const replacements = [
+    ["const 上行合包目标字节 = 64 * 1024", `const 上行合包目标字节 = ${batchMax}`],
+    ["const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;", `const 合包目标最小字节 = ${batchMin}, 合包目标中间字节 = ${batchMid};`],
+    ["pending.length < 2", `pending.length < ${maxPending}`],
+  ];
+  for (const [before, after] of replacements) {
+    if (!src.includes(before)) throw new Error("benchmark variant anchor missing: " + before);
+    src = src.replace(before, after);
+  }
   let now = 0, seq = 0;
   const timers = new Map();
   const setTimeout = (fn, ms) => (timers.set(++seq, { at: now + ms, seq, fn }), seq);
@@ -65,31 +74,57 @@ const workloads = {
 };
 const rawArgs = process.argv.slice(2);
 const assertNoRegression = rawArgs.includes("--assert-no-regression");
-const paths = rawArgs.filter(arg => arg !== "--assert-no-regression");
+const matrix = rawArgs.includes("--matrix");
+const paths = rawArgs.filter(arg => !["--assert-no-regression", "--matrix"].includes(arg));
 const selectedPaths = paths.length ? paths : ["_worker.js"];
 const results = {};
-for (const [name, load] of Object.entries(workloads)) {
-  const rows = {};
-  for (const path of selectedPaths) rows[path] = await run(path, load);
-  results[name] = rows;
-  console.log("\\n" + name);
-  console.table(rows);
-  for (const [path, result] of Object.entries(rows)) {
-    assert.equal(result.corruptedKiB, 0, path + " corrupted payload in " + name);
+if (matrix) {
+  const variants = [];
+  for (const maxPending of [1, 2, 3, 4]) {
+    for (const [batchMin, batchMid, batchMax] of [
+      [8 * 1024, 16 * 1024, 32 * 1024],
+      [16 * 1024, 32 * 1024, 64 * 1024],
+      [32 * 1024, 64 * 1024, 128 * 1024],
+    ]) variants.push({ maxPending, batchMin, batchMid, batchMax });
   }
-  if (assertNoRegression && selectedPaths.length >= 2) {
-    const baseline = rows[selectedPaths[0]];
-    for (const candidatePath of selectedPaths.slice(1)) {
-      const candidate = rows[candidatePath];
-      assert.ok(candidate["KiB/s"] >= baseline["KiB/s"] * 0.98,
-        candidatePath + " throughput regression in " + name);
-      assert.ok(candidate.p95ms <= baseline.p95ms * 1.05 + 1,
-        candidatePath + " p95 latency regression in " + name);
-      assert.ok(candidate.peakQueueKiB <= baseline.peakQueueKiB * 1.05 + 1,
-        candidatePath + " queue memory regression in " + name);
+  for (const [name, load] of Object.entries(workloads)) {
+    results[name] = [];
+    for (const variant of variants) {
+      for (const path of selectedPaths) {
+        const result = await run(path, { ...load, ...variant });
+        assert.equal(result.corruptedKiB, 0, JSON.stringify(variant) + " corrupted payload in " + name);
+        results[name].push({ ...variant, ...result });
+      }
+    }
+    console.log("\\n" + name + " — concurrency/batch matrix");
+    console.table(results[name]);
+  }
+  console.log(JSON.stringify({ kind: "synthetic-parameter-matrix", variants: variants.length,
+    workloads: Object.keys(workloads).length, result: "PASS", note: "virtual-clock simulation; not network throughput" }, null, 2));
+} else {
+  for (const [name, load] of Object.entries(workloads)) {
+    const rows = {};
+    for (const path of selectedPaths) rows[path] = await run(path, load);
+    results[name] = rows;
+    console.log("\\n" + name);
+    console.table(rows);
+    for (const [path, result] of Object.entries(rows)) {
+      assert.equal(result.corruptedKiB, 0, path + " corrupted payload in " + name);
+    }
+    if (assertNoRegression && selectedPaths.length >= 2) {
+      const baseline = rows[selectedPaths[0]];
+      for (const candidatePath of selectedPaths.slice(1)) {
+        const candidate = rows[candidatePath];
+        assert.ok(candidate["KiB/s"] >= baseline["KiB/s"] * 0.98,
+          candidatePath + " throughput regression in " + name);
+        assert.ok(candidate.p95ms <= baseline.p95ms * 1.05 + 1,
+          candidatePath + " p95 latency regression in " + name);
+        assert.ok(candidate.peakQueueKiB <= baseline.peakQueueKiB * 1.05 + 1,
+          candidatePath + " queue memory regression in " + name);
+      }
     }
   }
-}
-if (assertNoRegression && selectedPaths.length >= 2) {
-  console.log("\\nSynthetic comparison passed: no payload corruption or material regression.");
+  if (assertNoRegression && selectedPaths.length >= 2) {
+    console.log("\\nSynthetic comparison passed: no payload corruption or material regression.");
+  }
 }
