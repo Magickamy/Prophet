@@ -16,11 +16,13 @@ def replace_once(old, new, label):
     source = source.replace(old, new, 1)
     changes.append(label)
 
-replace_once(
-    "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;",
-    "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;\n\tlet 写入耗时EWMA = 0;",
-    "write EWMA state"
-)
+if "let 写入耗时EWMA = 0;" not in source:
+    replace_once(
+        "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;",
+        "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;\n\tlet 写入耗时EWMA = 0;",
+        "write EWMA state"
+    )
+
 replace_once(
     "let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;",
     "let 最近入队时间 = null, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;",
@@ -35,14 +37,18 @@ replace_once(
     "const averageWriteMs = 写入耗时EWMA;",
     "EWMA feedback"
 )
+
 update = "写入耗时EWMA = 写入耗时EWMA ? 写入耗时EWMA * 0.75 + elapsed * 0.25 : elapsed;"
 old_write = "metrics.writeDurationMs += elapsed;"
-if update not in source:
+if source.count(update) == 0:
     count = source.count(old_write)
     if count != 2:
         raise SystemExit(f"write EWMA updates: expected 2 write completion paths, found {count}")
-    source = source.replace(old_write, old_write + "\n\t\\t\\t\\t\\t\\t" + update)
+    source = source.replace(old_write, old_write + "\n\t\t\t\t\t\t" + update)
     changes.append("success/error write EWMA updates")
+elif source.count(update) != 2:
+    raise SystemExit("EWMA update must exist on both write success and failure paths")
+
 replace_once(
     "更新合包目标(chunk.byteLength, Date.now());",
     "更新合包目标(chunk.byteLength, performance.now());",
