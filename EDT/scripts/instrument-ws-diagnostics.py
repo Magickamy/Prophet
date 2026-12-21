@@ -153,14 +153,8 @@ replace_once(
 
 # Expose recent diagnostics through the authenticated admin API.
 replace_once(
-    """if (访问路径 === 'admin/log.json') {// 读取日志内容
-						const 读取日志内容 = await env.KV.get('log.json') || '[]';
-						return new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
-					} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')""",
-    """if (访问路径 === 'admin/log.json') {// 读取日志内容
-						const 读取日志内容 = await env.KV.get('log.json') || '[]';
-						return new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
-					} else if (访问路径 === 'admin/ws-diagnostics') {
+    "} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')",
+    """} else if (访问路径 === 'admin/ws-diagnostics') {
 						if (!env.KV || typeof env.KV.list !== 'function') return new Response(JSON.stringify({ error: 'KV list binding unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
 						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
 						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
@@ -170,7 +164,7 @@ replace_once(
 							const records = await Promise.all(keys.map(async key => {
 								const raw = await env.KV.get(key);
 								if (!raw) return null;
-							try { return JSON.parse(raw); } catch (_) { return { key, parseError: true }; }
+								try { return JSON.parse(raw); } catch (_) { return { key, parseError: true }; }
 							}));
 							return new Response(JSON.stringify({ records: records.filter(Boolean), list_complete: !!listing.list_complete, cursor: listing.cursor || null }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
 						} catch (error) {
