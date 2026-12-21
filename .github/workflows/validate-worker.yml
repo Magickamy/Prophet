@@ -121,6 +121,8 @@ jobs:
         run: python3 EDT/scripts/apply-xhttp-config.py
       - name: Apply configurable DNS upstreams
         run: python3 EDT/scripts/apply-dns-config.py
+      - name: Verify configurable DNS patch idempotency
+        run: python3 EDT/scripts/apply-dns-config.py
       - name: Test XHTTP config and streaming invariants
         run: python3 EDT/scripts/test-xhttp-config.py
       - name: Test configurable DNS upstreams
