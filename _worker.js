@@ -148,6 +148,22 @@ export default {
 					if (访问路径 === 'admin/log.json') {// 读取日志内容
 						const 读取日志内容 = await env.KV.get('log.json') || '[]';
 						return new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
+					} else if (访问路径 === 'admin/ws-diagnostics') {
+						if (!env.KV || typeof env.KV.list !== 'function') return new Response(JSON.stringify({ error: 'KV list binding unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
+						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
+						try {
+							const listing = await env.KV.list({ prefix: 'wsdiag:', limit });
+							const keys = (listing.keys || []).map(item => item.name).sort().reverse().slice(0, limit);
+							const records = await Promise.all(keys.map(async key => {
+								const raw = await env.KV.get(key);
+								if (!raw) return null;
+							try { return JSON.parse(raw); } catch (_) { return { key, parseError: true }; }
+							}));
+							return new Response(JSON.stringify({ records: records.filter(Boolean), list_complete: !!listing.list_complete, cursor: listing.cursor || null }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						} catch (error) {
+							return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+						}
 					} else if (区分大小写访问路径 === 'admin/getCloudflareUsage') {// 查询请求量
 						try {
 							const Usage_JSON = await getCloudflareUsage(url.searchParams.get('Email'), url.searchParams.get('GlobalAPIKey'), url.searchParams.get('AccountID'), url.searchParams.get('APIToken'));
@@ -1797,9 +1813,9 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		if (WS显式传输停止接收 || WS显式传输失败) return;
 		const chunkSize = Math.max(0, 有效数据长度(data));
 		const nextBytes = WS显式队列字节 + chunkSize;
-		WS接收统计.frames++;
-		WS接收统计.bytes += chunkSize;
-		WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
+		if (WS诊断日志打印) WS接收统计.frames++;
+		if (WS诊断日志打印) WS接收统计.bytes += chunkSize;
+		if (WS诊断日志打印) WS接收统计.maxFrameBytes = Math.max(WS接收统计.maxFrameBytes, chunkSize);
 		if (WS诊断日志打印 && WS接收统计.bytes - WS诊断已快照字节 >= WS诊断快照阈值) {
 			WS诊断已快照字节 = Math.floor(WS接收统计.bytes / WS诊断快照阈值) * WS诊断快照阈值;
 			保存WS诊断快照('progress');
@@ -1813,24 +1829,28 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		}
 		WS显式队列字节 = nextBytes;
 		WS显式队列条目 = nextItems;
-		WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
-		WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
-		const enqueuedAt = performance.now();
+		if (WS诊断日志打印) WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
+		if (WS诊断日志打印) WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
+		const enqueuedAt = WS诊断日志打印 ? performance.now() : 0;
 		追加WS显式传输任务(async () => {
-			const queueWait = performance.now() - enqueuedAt;
-			WS接收统计.queueWaitMs += queueWait;
-			if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
-			WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
+			if (WS诊断日志打印) {
+				const queueWait = performance.now() - enqueuedAt;
+				WS接收统计.queueWaitMs += queueWait;
+				记录WS延迟(WS队列等待延迟, queueWait);
+				WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
+			}
 			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
 			WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
 			if (WS显式传输失败) return;
-			const processingStartedAt = performance.now();
+			const processingStartedAt = WS诊断日志打印 ? performance.now() : 0;
 			try { await 处理WS入站数据(data); }
 			finally {
-				const elapsed = performance.now() - processingStartedAt;
-				WS接收统计.processingMs += elapsed;
-				if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
-				WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+				if (WS诊断日志打印) {
+					const elapsed = performance.now() - processingStartedAt;
+					WS接收统计.processingMs += elapsed;
+					记录WS延迟(WS处理延迟, elapsed);
+					WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
+				}
 			}
 		});
 	};
