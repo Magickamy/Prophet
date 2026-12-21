@@ -81,6 +81,7 @@ jobs:
           - Transport: VLESS + WebSocket + TLS
           - WebSocket path: /members/=
           - Upload batching: adaptive 16/32/64 KiB targets, maximum 2 ms coalescing delay.
+          - WebSocket ingress memory accounting includes the active frame until processing completes.
           - ZIP contains the exact _worker.js at archive root, ready as the Pages Worker upload package.
           - This release is published on GitHub only; Cloudflare production deployment remains separate.
           EOF
