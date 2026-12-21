@@ -2,6 +2,7 @@
 // Usage: node EDT/scripts/bench-upload-queue.mjs [worker.js ...]
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import assert from "node:assert/strict";
 
 const cut = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
@@ -62,10 +63,33 @@ const workloads = {
   "bursts": { chunk: 4096, everyMs: 2, burst: 64, latencyMs: 20, bytesPerMs: 4000 },
   "slow consumer": { chunk: 16384, everyMs: 4, latencyMs: 10, bytesPerMs: 1000 },
 };
-const paths = process.argv.slice(2).length ? process.argv.slice(2) : ["_worker.js"];
+const rawArgs = process.argv.slice(2);
+const assertNoRegression = rawArgs.includes("--assert-no-regression");
+const paths = rawArgs.filter(arg => arg !== "--assert-no-regression");
+const selectedPaths = paths.length ? paths : ["_worker.js"];
+const results = {};
 for (const [name, load] of Object.entries(workloads)) {
   const rows = {};
-  for (const path of paths) rows[path] = await run(path, load);
-  console.log("\n" + name);
+  for (const path of selectedPaths) rows[path] = await run(path, load);
+  results[name] = rows;
+  console.log("\\n" + name);
   console.table(rows);
+  for (const [path, result] of Object.entries(rows)) {
+    assert.equal(result.corruptedKiB, 0, path + " corrupted payload in " + name);
+  }
+  if (assertNoRegression && selectedPaths.length >= 2) {
+    const baseline = rows[selectedPaths[0]];
+    for (const candidatePath of selectedPaths.slice(1)) {
+      const candidate = rows[candidatePath];
+      assert.ok(candidate["KiB/s"] >= baseline["KiB/s"] * 0.98,
+        candidatePath + " throughput regression in " + name);
+      assert.ok(candidate.p95ms <= baseline.p95ms * 1.05 + 1,
+        candidatePath + " p95 latency regression in " + name);
+      assert.ok(candidate.peakQueueKiB <= baseline.peakQueueKiB * 1.05 + 1,
+        candidatePath + " queue memory regression in " + name);
+    }
+  }
+}
+if (assertNoRegression && selectedPaths.length >= 2) {
+  console.log("\\nSynthetic comparison passed: no payload corruption or material regression.");
 }
