@@ -10,6 +10,7 @@ on:
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
+      - "EDT/scripts/instrument-ws-diagnostics.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -61,6 +62,8 @@ jobs:
             git apply --check prophet-upload-buffer-fix.patch
             git apply prophet-upload-buffer-fix.patch
           fi
+      - name: Instrument optional WebSocket diagnostics
+        run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
