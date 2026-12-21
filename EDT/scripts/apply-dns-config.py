@@ -6,9 +6,9 @@ source = path.read_text(encoding="utf-8")
 
 def replace_once(old, new, label):
     global source
-    if new in source:
-        return
     count = source.count(old)
+    if count == 0 and new in source:
+        return
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
