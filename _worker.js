@@ -1,5 +1,6 @@
 const Version = '2026-12-21 17:00:00';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
+const DNS请求设置 = new WeakMap();
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
@@ -39,8 +40,7 @@ export default {
 		const userID = (envUUID && uuidRegex.test(envUUID)) ? envUUID.toLowerCase() : [userIDMD5.slice(0, 8), userIDMD5.slice(8, 12), '4' + userIDMD5.slice(13, 16), '8' + userIDMD5.slice(17, 20), userIDMD5.slice(20)].join('-');
 		const hosts = env.HOST ? (await 整理成数组(env.HOST)).map(h => h.toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]) : [url.hostname];
 		const host = hosts[0];
-		const DNS_FORWARD_UPSTREAM = 解析DNS上游(env.DNS_FORWARD_UPSTREAM);
-		const DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);
+		DNS请求设置.set(request, { forwarding: 解析DNS上游(env.DNS_FORWARD_UPSTREAM), doh: 解析DoH地址(env.DNS_DOH_URL) });
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
@@ -207,9 +207,9 @@ export default {
 									tcpSocket = 代理协议 === 'socks5'
 										? await socks5Connect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 										: 代理协议 === 'turn'
-											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)
+											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)
 											: 代理协议 === 'sstp'
-												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)
+												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)
 												: (代理协议 === 'https' && isIPHostname(hostname)
 													? await httpsConnect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 													: await httpConnect(检测主机, 检测端口, new Uint8Array(0), 代理协议 === 'https', TCP连接, checkParsed));
@@ -806,7 +806,7 @@ function 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, 
 				}
 				if (!(首包.协议 === 'trojan' && 木马UDP上下文.反代地址) && 首包.rawData?.byteLength) {
 					if (首包.协议 === 'trojan') await 转发木马UDP数据(首包.rawData, 叉桥, 木马UDP上下文, request);
-					else await forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM);
+					else await forwardataudp(首包.rawData, 叉桥, udpRespHeader, request);
 					udpRespHeader = null;
 				}
 				while (true) {
@@ -814,7 +814,7 @@ function 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, 
 					if (done) break;
 					if (!value || value.byteLength === 0) continue;
 					if (首包.协议 === 'trojan') await 转发木马UDP数据(value, 叉桥, 木马UDP上下文, request);
-					else await forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM);
+					else await forwardataudp(value, 叉桥, udpRespHeader, request);
 					udpRespHeader = null;
 				}
 			} catch (err) {
@@ -1225,7 +1225,7 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 						if (!payload.byteLength) continue;
 						if (isDnsQuery) {
 							if (判断是否是木马) await 转发木马UDP数据(payload, grpcBridge, 木马UDP上下文, request);
-							else await forwardataudp(payload, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM);
+							else await forwardataudp(payload, grpcBridge, null, request);
 							continue;
 						}
 						if (remoteConnWrapper.socket || remoteConnWrapper.connectingPromise) {
@@ -1270,7 +1270,7 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 								const rawData = rawClientData;
 								if (isDnsQuery) {
 									if (判断是否是木马) await 转发木马UDP数据(rawData, grpcBridge, 木马UDP上下文, request);
-									else await forwardataudp(rawData, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM);
+									else await forwardataudp(rawData, grpcBridge, null, request);
 								}
 								else await forwardataTCP(hostname, port, rawData, grpcBridge, null, remoteConnWrapper, yourUUID, request, 反代上下文);
 							}
@@ -1699,7 +1699,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		let 当前块字节 = null;
 		if (isDnsQuery) {
 			if (判断是否是木马) return await 转发木马UDP数据(chunk, serverSock, 木马UDP上下文, request);
-			return await forwardataudp(chunk, serverSock, null, request, null, DNS_FORWARD_UPSTREAM);
+			return await forwardataudp(chunk, serverSock, null, request);
 		}
 		if (判断协议类型 === 'ss') {
 			await 处理SS数据(chunk);
@@ -1763,7 +1763,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			const rawData = rawClientData;
 			if (isDnsQuery) {
 				if (判断是否是木马) return 转发木马UDP数据(rawData, serverSock, 木马UDP上下文, request);
-				return forwardataudp(rawData, serverSock, respHeader, request, null, DNS_FORWARD_UPSTREAM);
+				return forwardataudp(rawData, serverSock, respHeader, request);
 			}
 			await forwardataTCP(hostname, port, rawData, serverSock, respHeader, remoteConnWrapper, yourUUID, request, 反代上下文);
 		}
@@ -2234,7 +2234,7 @@ async function 转发木马UDP数据(chunk, webSocket, 上下文, request) {
 			}
 			dns响应上下文.缓存 = 响应输入.slice(responseCursor);
 			return 响应帧列表.length ? 响应帧列表 : new Uint8Array(0);
-		}, DNS_FORWARD_UPSTREAM);
+		});
 	}
 
 	if (上下文) 上下文.缓存 = input.slice(cursor);
@@ -2393,8 +2393,8 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 		if (!预加载竞速拨号 || isIPHostname(address)) return null;
 		log(`[TCP直连] 预加载竞速拨号开启，开始并发查询 ${address} 的 A/AAAA 记录`);
 		const [aRecords, aaaaRecords] = await Promise.all([
-			DoH查询(address, 'A', DNS_DOH_URL),
-			DoH查询(address, 'AAAA', DNS_DOH_URL)
+			DoH查询(address, 'A', DNS请求设置.get(request)?.doh),
+			DoH查询(address, 'AAAA', DNS请求设置.get(request)?.doh)
 		]);
 		const ipv4List = [...new Set(aRecords.flatMap(r => {
 			const data = r.data;
@@ -2515,7 +2515,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 						: await httpConnect(host, portNum, 本次首包数据, true, TCP连接, ctx代理参数);
 				} else if (ctx代理类型 === 'turn') {
 					log(`[TURN代理] 代理到: ${host}:${portNum}`);
-					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL);
+					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2523,7 +2523,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else if (ctx代理类型 === 'sstp') {
 					log(`[SSTP代理] 代理到: ${host}:${portNum}`);
-					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL);
+					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2531,7 +2531,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else {
 					log(`[反代连接] 代理到: ${host}:${portNum}`);
-					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID, DNS_DOH_URL);
+					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID, DNS请求设置.get(request)?.doh);
 					newSocket = await connectProxyIP(`${特征码字典[0]}.tp1.${特征码字典[2]}.xyz`, 1, 本次首包数据, 所有反代数组, ctx反代兜底);
 				}
 				await 安装当前连接(newSocket, 当前连接世代, downlinkDrain);
@@ -2592,7 +2592,8 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 	}
 }
 
-async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null, DNS上游 = { hostname: '8.8.4.4', port: 53 }) {
+async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null) {
+	const DNS上游 = DNS请求设置.get(request)?.forwarding || { hostname: '8.8.4.4', port: 53 };
 	const 请求数据 = 数据转Uint8Array(udpChunk);
 	const 请求字节数 = 请求数据.byteLength;
 	log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> ${DNS上游.hostname}:${DNS上游.port}`);
