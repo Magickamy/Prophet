@@ -2710,7 +2710,7 @@ function 创建Grain收纳器(容量, 复制合包结果 = false) {
 			}
 			if (end === 头) return { chunk: first.chunk, items };
 
-			const output = (合包缓冲 ||= new Uint8Array(容量));
+			const output = 复制合包结果 ? new Uint8Array(totalBytes) : (合包缓冲 ||= new Uint8Array(容量));
 			output.set(first.chunk, 0);
 			let offset = first.chunk.byteLength;
 			while (头 < end) {
@@ -2723,7 +2723,7 @@ function 创建Grain收纳器(容量, 复制合包结果 = false) {
 			}
 			压缩();
 			const bundled = output.subarray(0, totalBytes);
-			return { chunk: 复制合包结果 ? bundled.slice() : bundled, items };
+			return { chunk: bundled, items };
 		}
 	};
 }

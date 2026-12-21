@@ -247,3 +247,20 @@ test("in-flight batches are not overwritten by later batches", async () => {
   const firstBad = sent.findIndex((byte, i) => byte !== expected[i]);
   assert.equal(firstBad, -1, "corrupted from byte " + firstBad);
 });
+
+
+test("merged grain batches retain independent buffers across subsequent batches", () => {
+  const factory = vm.runInNewContext("(" + grainSource + ")", { Uint8Array, ArrayBuffer });
+  const grain = factory(32, true);
+  grain.收纳({ chunk: new Uint8Array(8).fill(1) });
+  grain.收纳({ chunk: new Uint8Array(8).fill(2) });
+  const first = grain.合包(32).chunk;
+  assert.deepEqual(Array.from(first), [...Array(8).fill(1), ...Array(8).fill(2)]);
+
+  grain.收纳({ chunk: new Uint8Array(8).fill(3) });
+  grain.收纳({ chunk: new Uint8Array(8).fill(4) });
+  const second = grain.合包(32).chunk;
+  assert.deepEqual(Array.from(first), [...Array(8).fill(1), ...Array(8).fill(2)]);
+  assert.deepEqual(Array.from(second), [...Array(8).fill(3), ...Array(8).fill(4)]);
+  assert.notEqual(first.buffer, second.buffer);
+});
