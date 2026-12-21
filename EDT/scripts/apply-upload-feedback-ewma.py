@@ -6,6 +6,8 @@ changes = []
 
 def replace_once(old, new, label):
     global source
+    if new in source:
+        return
     count = source.count(old)
     if count == 0:
         return
