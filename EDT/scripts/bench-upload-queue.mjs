@@ -14,6 +14,9 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
     上行合包目标字节: 65536, 上行队列最大字节: 16 << 20, 上行队列最大条目: 4096,
     Uint8Array, ArrayBuffer, Promise, setTimeout, clearTimeout: id => timers.delete(id),
     Date: { now: () => now }, performance: { now: () => now },
+    创建WS延迟直方图: () => ({ count: 0, sum: 0, max: 0, buckets: [0,0,0,0,0,0,0,0,0] }),
+    记录WS延迟(h, v) { h.count++; h.sum += v; h.max = Math.max(h.max, v); const limits=[1,2,4,8,16,32,64,128]; let i=0; while(i<limits.length && v>limits[i]) i++; h.buckets[i]++; },
+    汇总WS延迟(h) { if (!h.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target=Math.ceil(h.count*.95); let n=0,p95=256; const limits=[1,2,4,8,16,32,64,128,256]; for(let i=0;i<h.buckets.length;i++){n+=h.buckets[i];if(n>=target){p95=limits[i];break;}} return { count:h.count, meanMs:h.sum/h.count, maxMs:h.max, p95Ms:p95 }; },
     数据转Uint8Array: v => v, log() {},
   };
   const create = vm.runInNewContext(
