@@ -14,9 +14,9 @@ on:
       - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
       - "EDT/scripts/bench-byob-large-reuse.mjs"
       - "byob-large-buffer-reuse.patch"
-      - "ws-backpressure-poll.patch"
       - "EDT/scripts/test-ws-backpressure-poll.mjs"
       - "EDT/scripts/bench-ws-backpressure-poll.mjs"
+      - "EDT/scripts/apply-ws-backpressure-poll.py"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -97,14 +97,7 @@ jobs:
             git apply byob-large-buffer-reuse.patch
           fi
       - name: Apply adaptive WebSocket backpressure polling candidate
-        shell: bash
-        run: |
-          if grep -Fq 'let 轮询间隔毫秒 = 1;' _worker.js; then
-            echo "Adaptive WebSocket polling candidate already applied."
-          else
-            git apply --check ws-backpressure-poll.patch
-            git apply ws-backpressure-poll.patch
-          fi
+        run: python3 EDT/scripts/apply-ws-backpressure-poll.py
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
