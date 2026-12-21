@@ -12,6 +12,7 @@ jobs:
   patch-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 4
+    # Re-run against the latest controller patch.
     steps:
       - uses: actions/checkout@v4
         with:
