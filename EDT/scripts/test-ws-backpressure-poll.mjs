@@ -20,7 +20,7 @@ function loadHelper(overrides = {}) {
     WS发送积压高水位字节: 8 * 1024 * 1024,
     WS发送积压低水位字节: 4 * 1024 * 1024,
     performance: { now: () => 0 },
-    记录WS延迟() {},
+    记录WS延迟(histogram, value) { histogram.count++; histogram.sum += value; histogram.max = Math.max(histogram.max, value); },
     setTimeout,
     ...overrides,
   };
