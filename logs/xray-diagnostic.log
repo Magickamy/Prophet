@@ -4,103 +4,103 @@ Deployed production profile: 64 KiB upload batches / 4 ms coalescing.
 Diagnostic benchmark completed; probe and transfer failures remain in JSONL.
 
 === Xray runtime log (UUID redacted; last 100 lines) ===
-2026/12/21 08:14:26.896056 [Info] infra/conf/serial: Reading config: &{Name:/tmp/prophet-xray.json Format:json}
-2026/12/21 08:14:26.896081 [Warning] common/errors: The feature WebSocket transport (with ALPN http/1.1, etc.) is deprecated, not recommended for using and might be removed. Please migrate to XHTTP H2 & H3 as soon as possible.
-2026/12/21 08:14:26.896086 [Warning] common/errors: This feature "host" in "headers" is deprecated, will be removed soon and being migrated to independent "host". Please update your config(s) according to release note and documentation before removal.
-2026/12/21 08:14:26.896647 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:10808
-2026/12/21 08:14:26.896658 [Warning] core: Xray 26.11.9 started
-2026/12/21 08:14:27.402387 [Info] [2371111200] proxy/socks: TCP Connect request to tcp:www.cloudflare.com:443
-2026/12/21 08:14:27.402428 [Info] [2371111200] app/dispatcher: default route for tcp:www.cloudflare.com:443
-2026/12/21 08:14:27.402432 [Info] [2371111200] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:27.402451 from tcp:127.0.0.1:48756 accepted tcp:www.cloudflare.com:443
-2026/12/21 08:14:27.814322 [Info] [2371111200] proxy/vless/outbound: tunneling request to tcp:www.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:28.710027 [Info] [269115556] proxy/socks: TCP Connect request to tcp:www.cloudflare.com:443
-2026/12/21 08:14:28.710050 [Info] [269115556] app/dispatcher: default route for tcp:www.cloudflare.com:443
-2026/12/21 08:14:28.710053 [Info] [269115556] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:28.710065 from tcp:127.0.0.1:48772 accepted tcp:www.cloudflare.com:443
-2026/12/21 08:14:28.863877 [Info] [269115556] proxy/vless/outbound: tunneling request to tcp:www.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:29.764375 [Info] [3075417177] proxy/socks: TCP Connect request to tcp:www.google.com:443
-2026/12/21 08:14:29.764392 [Info] [3075417177] app/dispatcher: default route for tcp:www.google.com:443
-2026/12/21 08:14:29.764395 [Info] [3075417177] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:29.764444 from tcp:127.0.0.1:48786 accepted tcp:www.google.com:443
-2026/12/21 08:14:29.947773 [Info] [3075417177] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:30.234761 [Info] [3999547132] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:30.234781 [Info] [3999547132] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:30.234784 [Info] [3999547132] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:30.234796 from tcp:127.0.0.1:48796 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:30.496986 [Info] [3999547132] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:31.928214 [Info] [2402160780] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:31.928229 [Info] [2402160780] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:31.928231 [Info] [2402160780] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:31.928328 from tcp:127.0.0.1:49208 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:32.196199 [Info] [2402160780] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:34.290149 [Info] [2035393578] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:34.290168 [Info] [2035393578] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:34.290171 [Info] [2035393578] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:34.290199 from tcp:127.0.0.1:49214 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:34.530521 [Info] [2035393578] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:36.682344 [Info] [765857385] proxy/socks: TCP Connect request to tcp:www.google.com:443
-2026/12/21 08:14:36.682359 [Info] [765857385] app/dispatcher: default route for tcp:www.google.com:443
-2026/12/21 08:14:36.682362 [Info] [765857385] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:36.682371 from tcp:127.0.0.1:49228 accepted tcp:www.google.com:443
-2026/12/21 08:14:36.886897 [Info] [765857385] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:37.301257 [Info] [1374968472] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:37.301272 [Info] [1374968472] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:37.301275 [Info] [1374968472] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:37.301311 from tcp:127.0.0.1:49242 accepted tcp:httpbin.org:443
-2026/12/21 08:14:37.457265 [Info] [1374968472] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
-2026/12/21 08:14:38.363152 [Info] [3707558043] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:38.363170 [Info] [3707558043] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:38.363174 [Info] [3707558043] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:38.363182 from tcp:127.0.0.1:49248 accepted tcp:httpbin.org:443
-2026/12/21 08:14:38.600240 [Info] [3707558043] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
-2026/12/21 08:14:40.094959 [Info] [3217194792] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:40.094978 [Info] [3217194792] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:40.094981 [Info] [3217194792] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:40.095039 from tcp:127.0.0.1:49256 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:40.274687 [Info] [3217194792] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:42.244281 [Info] [3297462950] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:42.244301 [Info] [3297462950] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:42.244304 [Info] [3297462950] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:42.244370 from tcp:127.0.0.1:39106 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:42.534943 [Info] [3297462950] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:44.527326 [Info] [3628859077] proxy/socks: TCP Connect request to tcp:www.google.com:443
-2026/12/21 08:14:44.527344 [Info] [3628859077] app/dispatcher: default route for tcp:www.google.com:443
-2026/12/21 08:14:44.527348 [Info] [3628859077] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:44.527358 from tcp:127.0.0.1:39114 accepted tcp:www.google.com:443
-2026/12/21 08:14:44.729173 [Info] [3628859077] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:45.273803 [Info] [1523698778] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:45.273821 [Info] [1523698778] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:45.273826 [Info] [1523698778] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:45.273864 from tcp:127.0.0.1:39128 accepted tcp:httpbin.org:443
-2026/12/21 08:14:45.476237 [Info] [1523698778] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
-2026/12/21 08:14:46.409308 [Info] [2414464320] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:46.409322 [Info] [2414464320] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:46.409326 [Info] [2414464320] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:46.409342 from tcp:127.0.0.1:39130 accepted tcp:httpbin.org:443
-2026/12/21 08:14:46.600879 [Info] [2414464320] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
-2026/12/21 08:14:48.098910 [Info] [3311144721] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:48.098928 [Info] [3311144721] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:48.098956 [Info] [3311144721] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:48.099031 from tcp:127.0.0.1:39142 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:48.266854 [Info] [3311144721] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:50.704690 [Info] [69938927] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
-2026/12/21 08:14:50.704706 [Info] [69938927] app/dispatcher: default route for tcp:speed.cloudflare.com:443
-2026/12/21 08:14:50.704708 [Info] [69938927] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:50.704764 from tcp:127.0.0.1:39144 accepted tcp:speed.cloudflare.com:443
-2026/12/21 08:14:50.860920 [Info] [69938927] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:52.844954 [Info] [2856151285] proxy/socks: TCP Connect request to tcp:www.google.com:443
-2026/12/21 08:14:52.844971 [Info] [2856151285] app/dispatcher: default route for tcp:www.google.com:443
-2026/12/21 08:14:52.844974 [Info] [2856151285] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:52.844994 from tcp:127.0.0.1:57216 accepted tcp:www.google.com:443
-2026/12/21 08:14:53.015799 [Info] [2856151285] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
-2026/12/21 08:14:53.371377 [Info] [3185651002] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:53.371397 [Info] [3185651002] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:53.371400 [Info] [3185651002] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:53.371407 from tcp:127.0.0.1:57228 accepted tcp:httpbin.org:443
-2026/12/21 08:14:53.513448 [Info] [3185651002] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
-2026/12/21 08:14:54.424135 [Info] [2608731931] proxy/socks: TCP Connect request to tcp:httpbin.org:443
-2026/12/21 08:14:54.424161 [Info] [2608731931] app/dispatcher: default route for tcp:httpbin.org:443
-2026/12/21 08:14:54.424164 [Info] [2608731931] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
-2026/12/21 08:14:54.424189 from tcp:127.0.0.1:57232 accepted tcp:httpbin.org:443
-2026/12/21 08:14:54.597718 [Info] [2608731931] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:26.277384 [Info] infra/conf/serial: Reading config: &{Name:/tmp/prophet-xray.json Format:json}
+2026/12/21 08:16:26.278048 [Warning] common/errors: The feature WebSocket transport (with ALPN http/1.1, etc.) is deprecated, not recommended for using and might be removed. Please migrate to XHTTP H2 & H3 as soon as possible.
+2026/12/21 08:16:26.278061 [Warning] common/errors: This feature "host" in "headers" is deprecated, will be removed soon and being migrated to independent "host". Please update your config(s) according to release note and documentation before removal.
+2026/12/21 08:16:26.278769 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:10808
+2026/12/21 08:16:26.278913 [Warning] core: Xray 26.11.9 started
+2026/12/21 08:16:26.786648 [Info] [844303884] proxy/socks: TCP Connect request to tcp:www.cloudflare.com:443
+2026/12/21 08:16:26.786677 [Info] [844303884] app/dispatcher: default route for tcp:www.cloudflare.com:443
+2026/12/21 08:16:26.786684 [Info] [844303884] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:26.786743 from tcp:127.0.0.1:52426 accepted tcp:www.cloudflare.com:443
+2026/12/21 08:16:27.226264 [Info] [844303884] proxy/vless/outbound: tunneling request to tcp:www.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:28.194160 [Info] [2592340992] proxy/socks: TCP Connect request to tcp:www.cloudflare.com:443
+2026/12/21 08:16:28.194177 [Info] [2592340992] app/dispatcher: default route for tcp:www.cloudflare.com:443
+2026/12/21 08:16:28.194183 [Info] [2592340992] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:28.194261 from tcp:127.0.0.1:52430 accepted tcp:www.cloudflare.com:443
+2026/12/21 08:16:28.396537 [Info] [2592340992] proxy/vless/outbound: tunneling request to tcp:www.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:29.394819 [Info] [1896545052] proxy/socks: TCP Connect request to tcp:www.google.com:443
+2026/12/21 08:16:29.394838 [Info] [1896545052] app/dispatcher: default route for tcp:www.google.com:443
+2026/12/21 08:16:29.394843 [Info] [1896545052] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:29.394905 from tcp:127.0.0.1:52440 accepted tcp:www.google.com:443
+2026/12/21 08:16:29.586206 [Info] [1896545052] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:29.959459 [Info] [2195885976] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:29.959477 [Info] [2195885976] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:29.959484 [Info] [2195885976] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:29.959518 from tcp:127.0.0.1:52450 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:30.147267 [Info] [2195885976] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:31.688494 [Info] [3372002391] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:31.688513 [Info] [3372002391] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:31.688519 [Info] [3372002391] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:31.688568 from tcp:127.0.0.1:52464 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:31.933388 [Info] [3372002391] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:34.250724 [Info] [2283802005] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:34.250740 [Info] [2283802005] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:34.250744 [Info] [2283802005] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:34.250761 from tcp:127.0.0.1:34732 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:34.493343 [Info] [2283802005] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:36.746532 [Info] [2512865283] proxy/socks: TCP Connect request to tcp:www.google.com:443
+2026/12/21 08:16:36.746550 [Info] [2512865283] app/dispatcher: default route for tcp:www.google.com:443
+2026/12/21 08:16:36.746556 [Info] [2512865283] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:36.746566 from tcp:127.0.0.1:34744 accepted tcp:www.google.com:443
+2026/12/21 08:16:36.925839 [Info] [2512865283] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:37.678899 [Info] [1119681325] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:37.678916 [Info] [1119681325] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:37.678921 [Info] [1119681325] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:37.678928 from tcp:127.0.0.1:34760 accepted tcp:httpbin.org:443
+2026/12/21 08:16:37.893596 [Info] [1119681325] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:39.310702 [Info] [3771226519] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:39.310720 [Info] [3771226519] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:39.310725 [Info] [3771226519] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:39.310735 from tcp:127.0.0.1:34766 accepted tcp:httpbin.org:443
+2026/12/21 08:16:39.500079 [Info] [3771226519] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:41.291488 [Info] [2303409655] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:41.291510 [Info] [2303409655] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:41.291517 [Info] [2303409655] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:41.291547 from tcp:127.0.0.1:34772 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:41.456035 [Info] [2303409655] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:43.731569 [Info] [1654660200] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:43.731591 [Info] [1654660200] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:43.731599 [Info] [1654660200] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:43.731660 from tcp:127.0.0.1:34778 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:43.936000 [Info] [1654660200] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:46.074794 [Info] [1240756451] proxy/socks: TCP Connect request to tcp:www.google.com:443
+2026/12/21 08:16:46.074814 [Info] [1240756451] app/dispatcher: default route for tcp:www.google.com:443
+2026/12/21 08:16:46.074821 [Info] [1240756451] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:46.074834 from tcp:127.0.0.1:41108 accepted tcp:www.google.com:443
+2026/12/21 08:16:46.266638 [Info] [1240756451] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:47.067353 [Info] [2293416693] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:47.067371 [Info] [2293416693] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:47.067380 [Info] [2293416693] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:47.067392 from tcp:127.0.0.1:41120 accepted tcp:httpbin.org:443
+2026/12/21 08:16:47.257009 [Info] [2293416693] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:48.616409 [Info] [105829262] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:48.616427 [Info] [105829262] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:48.616433 [Info] [105829262] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:48.616442 from tcp:127.0.0.1:41130 accepted tcp:httpbin.org:443
+2026/12/21 08:16:48.771300 [Info] [105829262] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:50.522374 [Info] [1759742856] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:50.522399 [Info] [1759742856] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:50.522405 [Info] [1759742856] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:50.522462 from tcp:127.0.0.1:41140 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:50.706969 [Info] [1759742856] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:52.901557 [Info] [1482983459] proxy/socks: TCP Connect request to tcp:speed.cloudflare.com:443
+2026/12/21 08:16:52.901573 [Info] [1482983459] app/dispatcher: default route for tcp:speed.cloudflare.com:443
+2026/12/21 08:16:52.901579 [Info] [1482983459] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:52.901589 from tcp:127.0.0.1:41146 accepted tcp:speed.cloudflare.com:443
+2026/12/21 08:16:53.127677 [Info] [1482983459] proxy/vless/outbound: tunneling request to tcp:speed.cloudflare.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:55.216033 [Info] [3999026179] proxy/socks: TCP Connect request to tcp:www.google.com:443
+2026/12/21 08:16:55.216048 [Info] [3999026179] app/dispatcher: default route for tcp:www.google.com:443
+2026/12/21 08:16:55.216052 [Info] [3999026179] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:55.216059 from tcp:127.0.0.1:41370 accepted tcp:www.google.com:443
+2026/12/21 08:16:55.405801 [Info] [3999026179] proxy/vless/outbound: tunneling request to tcp:www.google.com:443 via dark.magickamy.ir:443
+2026/12/21 08:16:56.101548 [Info] [3742847887] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:56.101563 [Info] [3742847887] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:56.101568 [Info] [3742847887] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:56.101618 from tcp:127.0.0.1:41386 accepted tcp:httpbin.org:443
+2026/12/21 08:16:56.317633 [Info] [3742847887] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
+2026/12/21 08:16:57.699577 [Info] [1389731060] proxy/socks: TCP Connect request to tcp:httpbin.org:443
+2026/12/21 08:16:57.699593 [Info] [1389731060] app/dispatcher: default route for tcp:httpbin.org:443
+2026/12/21 08:16:57.699597 [Info] [1389731060] transport/internet/websocket: creating connection to tcp:dark.magickamy.ir:443
+2026/12/21 08:16:57.699605 from tcp:127.0.0.1:41400 accepted tcp:httpbin.org:443
+2026/12/21 08:16:57.907005 [Info] [1389731060] proxy/vless/outbound: tunneling request to tcp:httpbin.org:443 via dark.magickamy.ir:443
