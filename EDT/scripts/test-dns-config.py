@@ -4,7 +4,8 @@ from pathlib import Path
 source = Path("_worker.js").read_text(encoding="utf-8")
 assert "const DNS_UDP_UPSTREAM = 解析DNS上游(env.DNS_UDP_UPSTREAM);" in source
 assert "const DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);" in source
-assert "DNS_UDP_UPSTREAM = { hostname: '8.8.4.4', port: 53 }" not in source
+assert "url.pathname && url.pathname !== '/'" in source
+assert "DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型" in source
 assert "TCP连接({ hostname: DNS上游.hostname, port: DNS上游.port })" in source
 assert "DNS_UDP_UPSTREAM);" in source
 assert "DNS_DOH_URL)" in source
