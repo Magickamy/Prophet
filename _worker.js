@@ -7,6 +7,9 @@ const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Mat
 const 上行合包目标字节 = 64 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
 const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain最大等待轮次 = 2;
 const WS发送积压高水位字节 = 8 * 1024 * 1024, WS发送积压低水位字节 = 4 * 1024 * 1024;
+function 创建WS延迟直方图() { return { count: 0, sum: 0, max: 0, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0] }; }
+function 记录WS延迟(histogram, value) { if (!histogram) return; const ms = Math.max(0, Number(value) || 0); histogram.count++; histogram.sum += ms; histogram.max = Math.max(histogram.max, ms); const limits = [1, 2, 4, 8, 16, 32, 64, 128]; let i = 0; while (i < limits.length && ms > limits[i]) i++; histogram.buckets[i]++; }
+function 汇总WS延迟(histogram) { if (!histogram || !histogram.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target = Math.ceil(histogram.count * 0.95); let cumulative = 0, p95 = 256; const limits = [1, 2, 4, 8, 16, 32, 64, 128, 256]; for (let i = 0; i < histogram.buckets.length; i++) { cumulative += histogram.buckets[i]; if (cumulative >= target) { p95 = limits[i]; break; } } return { count: histogram.count, meanMs: Number((histogram.sum / histogram.count).toFixed(3)), maxMs: Number(histogram.max.toFixed(3)), p95Ms: p95 }; }
 let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
@@ -1330,7 +1333,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	try { (/** @type {any} */ (serverSock)).accept({ allowHalfOpen: true }) }
 	catch (_) { serverSock.accept() }
 	serverSock.binaryType = 'arraybuffer';
-	let remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve() };
+	const WS下行统计 = { waitCount: 0, waitMs: 0, maxWaitMs: 0, maxBufferedAmount: 0, waitLatency: 创建WS延迟直方图() };
+	let remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve(), wsDiagnostics: WS下行统计 };
 	const 失效远端连接 = () => 失效TCP连接世代(remoteConnWrapper);
 	let isDnsQuery = false;
 	let 判断是否是木马 = null;
@@ -1343,6 +1347,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	let WS显式队列字节 = 0, WS显式队列条目 = 0;
 	const WS诊断开始时间 = Date.now();
 	const WS接收统计 = { frames: 0, bytes: 0, maxFrameBytes: 0, peakQueuedBytes: 0, peakQueuedFrames: 0, queueWaitMs: 0, maxQueueWaitMs: 0, processingMs: 0, maxProcessingMs: 0 };
+	const WS队列等待延迟 = 创建WS延迟直方图(), WS处理延迟 = 创建WS延迟直方图();
 	let 判断协议类型 = null, 当前写入Socket = null, 远端写入器 = null;
 	let ss上下文 = null, ss初始化任务 = null;
 	let WS本地测速模式 = false, WS本地测速回包Socket = null;
@@ -1777,6 +1782,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		const diagnosticRecord = {
 			kind,
 			...WS接收统计,
+			latency: { queueWait: 汇总WS延迟(WS队列等待延迟), processing: 汇总WS延迟(WS处理延迟) },
+			downlink: { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) },
 			upload: 上行写入队列.统计(),
 			durationMs: timestamp - WS诊断开始时间,
 			timestamp
@@ -1807,19 +1814,21 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		WS显式队列条目 = nextItems;
 		WS接收统计.peakQueuedBytes = Math.max(WS接收统计.peakQueuedBytes, nextBytes);
 		WS接收统计.peakQueuedFrames = Math.max(WS接收统计.peakQueuedFrames, nextItems);
-		const enqueuedAt = Date.now();
+		const enqueuedAt = performance.now();
 		追加WS显式传输任务(async () => {
-			const queueWait = Date.now() - enqueuedAt;
+			const queueWait = performance.now() - enqueuedAt;
 			WS接收统计.queueWaitMs += queueWait;
+			记录WS延迟(WS队列等待延迟, queueWait);
 			WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
 			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
 			WS显式队列条目 = Math.max(0, WS显式队列条目 - 1);
 			if (WS显式传输失败) return;
-			const processingStartedAt = Date.now();
+			const processingStartedAt = performance.now();
 			try { await 处理WS入站数据(data); }
 			finally {
-				const elapsed = Date.now() - processingStartedAt;
+				const elapsed = performance.now() - processingStartedAt;
 				WS接收统计.processingMs += elapsed;
+				记录WS延迟(WS处理延迟, elapsed);
 				WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
 			}
 		});
@@ -1848,7 +1857,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		WS显式传输链.then(() => {
 			const upload = 上行写入队列.统计();
 			if (WS诊断日志打印 && (WS接收统计.bytes >= 256 * 1024 || WS接收统计.frames >= 32)) {
-				const diagnosticRecord = { ...WS接收统计, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };
+				const diagnosticRecord = { ...WS接收统计, latency: { queueWait: 汇总WS延迟(WS队列等待延迟), processing: 汇总WS延迟(WS处理延迟) }, downlink: { ...WS下行统计, waitLatency: 汇总WS延迟(WS下行统计.waitLatency) }, upload, close, durationMs: Date.now() - WS诊断开始时间, timestamp: Date.now() };
 				console.log('[WS诊断] ' + JSON.stringify(diagnosticRecord));
 				if (env?.KV && typeof env.KV.put === 'function' && ctx?.waitUntil) {
 					const key = 'wsdiag:' + diagnosticRecord.timestamp + ':' + crypto.randomUUID();
@@ -2605,14 +2614,18 @@ function formatIdentifier(arr, offset = 0) {
 	return `${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}`;
 }
 
-async function WebSocket发送并等待(webSocket, payload) {
+async function WebSocket发送并等待(webSocket, payload, diagnostics = null) {
+	if (typeof webSocket.bufferedAmount === 'number' && diagnostics) diagnostics.maxBufferedAmount = Math.max(diagnostics.maxBufferedAmount, webSocket.bufferedAmount);
 	if (typeof webSocket.bufferedAmount === 'number' && webSocket.bufferedAmount > WS发送积压高水位字节) {
-		const 开始等待时间 = Date.now();
+		const 开始等待时间 = performance.now();
+		if (diagnostics) diagnostics.waitCount++;
 		while (webSocket.readyState === WebSocket.OPEN && webSocket.bufferedAmount > WS发送积压低水位字节) {
-			if (Date.now() - 开始等待时间 > 30000) throw new Error('WebSocket send buffer stalled for 30 seconds');
+			if (performance.now() - 开始等待时间 > 30000) throw new Error('WebSocket send buffer stalled for 30 seconds');
 			await new Promise(resolve => setTimeout(resolve, 1));
 		}
 		if (webSocket.readyState !== WebSocket.OPEN) throw new Error('WebSocket closed while waiting for send buffer');
+		const waitMs = performance.now() - 开始等待时间;
+		if (diagnostics) { diagnostics.waitMs += waitMs; diagnostics.maxWaitMs = Math.max(diagnostics.maxWaitMs, waitMs); 记录WS延迟(diagnostics.waitLatency, waitMs); }
 	}
 	const sendResult = webSocket.send(payload);
 	if (sendResult && typeof sendResult.then === 'function') await sendResult;
@@ -2799,7 +2812,8 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let idleResolvers = [];
 	let activeCompletions = null;
 	let drainWake = null;
-	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
+	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, activeWriteBytes: 0, maxActiveWriteBytes: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
+	const writeLatency = 创建WS延迟直方图();
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -2891,7 +2905,9 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		});
 
 		const startWrite = item => {
-			const writeStartedAt = Date.now();
+			const writeStartedAt = performance.now();
+			metrics.activeWriteBytes += item.chunk.byteLength;
+			metrics.maxActiveWriteBytes = Math.max(metrics.maxActiveWriteBytes, metrics.activeWriteBytes);
 			let writePromise;
 			try {
 				writePromise = Promise.resolve(writer.write(item.chunk));
@@ -2902,14 +2918,18 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				item,
 				promise: writePromise.then(
 					() => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = performance.now() - writeStartedAt;
+						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+						记录WS延迟(writeLatency, elapsed);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
 						return { entry, ok: true };
 					},
 					error => {
-						const elapsed = Date.now() - writeStartedAt;
+						const elapsed = performance.now() - writeStartedAt;
+						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+						记录WS延迟(writeLatency, elapsed);
 						metrics.writeCount++;
 						metrics.writeDurationMs += elapsed;
 						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
@@ -3060,7 +3080,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			if (!grain.字节数 && !draining) return;
 			await new Promise(resolve => idleResolvers.push(resolve));
 		},
-		统计() { return { ...metrics }; },
+		统计() { return { ...metrics, writeLatency: 汇总WS延迟(writeLatency) }; },
 		清空() {
 			closed = true;
 			clear();
@@ -3068,7 +3088,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 }
 
-function 创建下行Grain发送器(webSocket, headerData = null, isActive = null) {
+function 创建下行Grain发送器(webSocket, headerData = null, isActive = null, diagnostics = null) {
 	const packetCap = 下行Grain包字节;
 	const tailBytes = 下行Grain尾部阈值;
 	const grain = 创建Grain收纳器(packetCap, true);
@@ -3115,7 +3135,7 @@ function 创建下行Grain发送器(webSocket, headerData = null, isActive = nul
 		if (!当前发送器有效()) return;
 		if (webSocket.readyState !== WebSocket.OPEN) throw new Error('ws.readyState is not open');
 		chunk = 附加响应头(chunk);
-		await WebSocket发送并等待(webSocket, chunk);
+		await WebSocket发送并等待(webSocket, chunk, diagnostics);
 	};
 
 	const 串行发送原始块 = async (chunk) => {
@@ -3273,7 +3293,7 @@ async function connectStreams(remoteSocket, webSocket, headerData, retryFunc, is
 	let header = headerData, hasData = false, reader, useBYOB = false, readError = null;
 	const BYOB单次读取上限 = 64 * 1024;
 	const 当前连接仍有效 = () => !isCurrentSocket || isCurrentSocket();
-	const 下行发送器 = 创建下行Grain发送器(webSocket, header, 当前连接仍有效);
+	const 下行发送器 = 创建下行Grain发送器(webSocket, header, 当前连接仍有效, remoteConnWrapper?.wsDiagnostics || null);
 	header = null;
 	const 下行控制器 = { 停止并刷新: () => 下行发送器.停止并刷新() };
 	if (remoteConnWrapper) remoteConnWrapper.downlinkController = 下行控制器;
