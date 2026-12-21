@@ -14,6 +14,12 @@ on:
       - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
       - "EDT/scripts/bench-byob-large-reuse.mjs"
       - "byob-large-buffer-reuse.patch"
+      - "ws-backpressure-poll.patch"
+      - "EDT/scripts/test-ws-backpressure-poll.mjs"
+      - "EDT/scripts/bench-ws-backpressure-poll.mjs"
+      - "ws-backpressure-poll.patch"
+      - "EDT/scripts/test-ws-backpressure-poll.mjs"
+      - "EDT/scripts/bench-ws-backpressure-poll.mjs"
       - "EDT/scripts/instrument-ws-diagnostics.py"
       - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
@@ -90,6 +96,15 @@ jobs:
             git apply --check byob-large-buffer-reuse.patch
             git apply byob-large-buffer-reuse.patch
           fi
+      - name: Apply adaptive WebSocket backpressure polling candidate
+        shell: bash
+        run: |
+          if grep -Fq 'let 轮询间隔毫秒 = 1;' _worker.js; then
+            echo "Adaptive WebSocket polling candidate already applied."
+          else
+            git apply --check ws-backpressure-poll.patch
+            git apply ws-backpressure-poll.patch
+          fi
       - name: Instrument optional WebSocket diagnostics
         run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
@@ -102,6 +117,10 @@ jobs:
         run: node --input-type=module --check < _worker.js
       - name: Test WebSocket transport backpressure
         run: node --test EDT/scripts/test-websocket-transport.mjs
+      - name: Test adaptive WebSocket backpressure polling
+        run: node --test EDT/scripts/test-ws-backpressure-poll.mjs
+      - name: Benchmark adaptive WebSocket backpressure polling
+        run: node EDT/scripts/bench-ws-backpressure-poll.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
       - name: Test BYOB large-read buffer reuse ownership
