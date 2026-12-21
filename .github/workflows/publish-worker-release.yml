@@ -14,6 +14,8 @@ on:
       - "EDT/scripts/test-ws-ingress-accounting.mjs"
       - "EDT/scripts/test-xhttp-config.py"
       - "EDT/scripts/apply-xhttp-config.py"
+      - "EDT/scripts/apply-dns-config.py"
+      - "EDT/scripts/test-dns-config.py"
 
 permissions:
   contents: write
@@ -39,12 +41,16 @@ jobs:
       - name: Apply XHTTP Cloudflare compatibility patch
         run: python3 EDT/scripts/apply-xhttp-config.py
 
+      - name: Apply configurable DNS upstreams
+        run: python3 EDT/scripts/apply-dns-config.py
+
       - name: Validate Worker
         id: meta
         shell: bash
         run: |
           set -euo pipefail
           python3 EDT/scripts/test-xhttp-config.py
+          python3 EDT/scripts/test-dns-config.py
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
