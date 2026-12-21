@@ -28,10 +28,10 @@ test("disabled telemetry summary is safe and empty", () => {
 });
 
 test("admin diagnostics reader is authenticated, bounded, and reads only wsdiag keys", () => {
-  assert.match(source, /访问路径 === 'admin\\/ws-diagnostics'/);
-  assert.match(source, /env\\.KV\\.list\\(\\{ prefix: 'wsdiag:', limit \\}\\)/);
-  assert.match(source, /Math\\.min\\(50, Math\\.floor\\(requestedLimit\\)\\)/);
-  assert.match(source, /Cache-Control': 'no-store'/);
-  assert.match(source, /if \\(WS诊断日志打印\\) WS接收统计\\.frames\\+\\+/);
-  assert.match(source, /const enqueuedAt = WS诊断日志打印 \\? performance\\.now\\(\\) : 0/);
+  assert.ok(source.includes("访问路径 === 'admin/ws-diagnostics'"));
+  assert.ok(source.includes("env.KV.list({ prefix: 'wsdiag:', limit })"));
+  assert.ok(source.includes("Math.min(50, Math.floor(requestedLimit))"));
+  assert.ok(source.includes("Cache-Control': 'no-store'"));
+  assert.ok(source.includes("if (WS诊断日志打印) WS接收统计.frames++"));
+  assert.ok(source.includes("const enqueuedAt = WS诊断日志打印 ? performance.now() : 0"));
 });
