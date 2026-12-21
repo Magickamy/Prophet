@@ -153,7 +153,7 @@ export default {
 						const requestedLimit = Number(url.searchParams.get('limit')) || 20;
 						const limit = Math.max(1, Math.min(50, Math.floor(requestedLimit)));
 						try {
-							const listing = await env.KV.list({ prefix: 'wsdiag:', limit });
+							const listing = await env.KV.list({ prefix: 'wsdiag:', limit: 1000 });
 							const keys = (listing.keys || []).map(item => item.name).sort().reverse().slice(0, limit);
 							const records = await Promise.all(keys.map(async key => {
 								const raw = await env.KV.get(key);
@@ -1836,7 +1836,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			if (WS诊断日志打印) {
 				const queueWait = performance.now() - enqueuedAt;
 				WS接收统计.queueWaitMs += queueWait;
-				记录WS延迟(WS队列等待延迟, queueWait);
+				if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);
 				WS接收统计.maxQueueWaitMs = Math.max(WS接收统计.maxQueueWaitMs, queueWait);
 			}
 			WS显式队列字节 = Math.max(0, WS显式队列字节 - chunkSize);
@@ -1848,7 +1848,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 				if (WS诊断日志打印) {
 					const elapsed = performance.now() - processingStartedAt;
 					WS接收统计.processingMs += elapsed;
-					记录WS延迟(WS处理延迟, elapsed);
+					if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);
 					WS接收统计.maxProcessingMs = Math.max(WS接收统计.maxProcessingMs, elapsed);
 				}
 			}
