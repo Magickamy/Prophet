@@ -1,4 +1,4 @@
-const Version = '2026-12-21 16:45:00';
+const Version = '2026-12-21 17:00:00';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, WS诊断日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -675,7 +675,7 @@ async function 处理埃克斯HTTP请求(request, yourUUID, 反代上下文 = {}
 	}
 
 	const responseHeaders = new Headers({
-		'Content-Type': 'application/octet-stream',
+		'Content-Type': 'text/event-stream',
 		'X-Accel-Buffering': 'no',
 		'Cache-Control': 'no-store'
 	});
