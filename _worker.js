@@ -39,6 +39,8 @@ export default {
 		const userID = (envUUID && uuidRegex.test(envUUID)) ? envUUID.toLowerCase() : [userIDMD5.slice(0, 8), userIDMD5.slice(8, 12), '4' + userIDMD5.slice(13, 16), '8' + userIDMD5.slice(17, 20), userIDMD5.slice(20)].join('-');
 		const hosts = env.HOST ? (await 整理成数组(env.HOST)).map(h => h.toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]) : [url.hostname];
 		const host = hosts[0];
+		const DNS_FORWARD_UPSTREAM = 解析DNS上游(env.DNS_FORWARD_UPSTREAM);
+		const DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
@@ -205,9 +207,9 @@ export default {
 									tcpSocket = 代理协议 === 'socks5'
 										? await socks5Connect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 										: 代理协议 === 'turn'
-											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接)
+											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)
 											: 代理协议 === 'sstp'
-												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接)
+												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)
 												: (代理协议 === 'https' && isIPHostname(hostname)
 													? await httpsConnect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 													: await httpConnect(检测主机, 检测端口, new Uint8Array(0), 代理协议 === 'https', TCP连接, checkParsed));
@@ -804,7 +806,7 @@ function 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, 
 				}
 				if (!(首包.协议 === 'trojan' && 木马UDP上下文.反代地址) && 首包.rawData?.byteLength) {
 					if (首包.协议 === 'trojan') await 转发木马UDP数据(首包.rawData, 叉桥, 木马UDP上下文, request);
-					else await forwardataudp(首包.rawData, 叉桥, udpRespHeader, request);
+					else await forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM);
 					udpRespHeader = null;
 				}
 				while (true) {
@@ -812,7 +814,7 @@ function 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, 
 					if (done) break;
 					if (!value || value.byteLength === 0) continue;
 					if (首包.协议 === 'trojan') await 转发木马UDP数据(value, 叉桥, 木马UDP上下文, request);
-					else await forwardataudp(value, 叉桥, udpRespHeader, request);
+					else await forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM);
 					udpRespHeader = null;
 				}
 			} catch (err) {
@@ -1223,7 +1225,7 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 						if (!payload.byteLength) continue;
 						if (isDnsQuery) {
 							if (判断是否是木马) await 转发木马UDP数据(payload, grpcBridge, 木马UDP上下文, request);
-							else await forwardataudp(payload, grpcBridge, null, request);
+							else await forwardataudp(payload, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM);
 							continue;
 						}
 						if (remoteConnWrapper.socket || remoteConnWrapper.connectingPromise) {
@@ -1268,7 +1270,7 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 								const rawData = rawClientData;
 								if (isDnsQuery) {
 									if (判断是否是木马) await 转发木马UDP数据(rawData, grpcBridge, 木马UDP上下文, request);
-									else await forwardataudp(rawData, grpcBridge, null, request);
+									else await forwardataudp(rawData, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM);
 								}
 								else await forwardataTCP(hostname, port, rawData, grpcBridge, null, remoteConnWrapper, yourUUID, request, 反代上下文);
 							}
@@ -1697,7 +1699,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		let 当前块字节 = null;
 		if (isDnsQuery) {
 			if (判断是否是木马) return await 转发木马UDP数据(chunk, serverSock, 木马UDP上下文, request);
-			return await forwardataudp(chunk, serverSock, null, request);
+			return await forwardataudp(chunk, serverSock, null, request, null, DNS_FORWARD_UPSTREAM);
 		}
 		if (判断协议类型 === 'ss') {
 			await 处理SS数据(chunk);
@@ -1761,7 +1763,7 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			const rawData = rawClientData;
 			if (isDnsQuery) {
 				if (判断是否是木马) return 转发木马UDP数据(rawData, serverSock, 木马UDP上下文, request);
-				return forwardataudp(rawData, serverSock, respHeader, request);
+				return forwardataudp(rawData, serverSock, respHeader, request, null, DNS_FORWARD_UPSTREAM);
 			}
 			await forwardataTCP(hostname, port, rawData, serverSock, respHeader, remoteConnWrapper, yourUUID, request, 反代上下文);
 		}
@@ -2232,7 +2234,7 @@ async function 转发木马UDP数据(chunk, webSocket, 上下文, request) {
 			}
 			dns响应上下文.缓存 = 响应输入.slice(responseCursor);
 			return 响应帧列表.length ? 响应帧列表 : new Uint8Array(0);
-		});
+		}, DNS_FORWARD_UPSTREAM);
 	}
 
 	if (上下文) 上下文.缓存 = input.slice(cursor);
@@ -2391,8 +2393,8 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 		if (!预加载竞速拨号 || isIPHostname(address)) return null;
 		log(`[TCP直连] 预加载竞速拨号开启，开始并发查询 ${address} 的 A/AAAA 记录`);
 		const [aRecords, aaaaRecords] = await Promise.all([
-			DoH查询(address, 'A'),
-			DoH查询(address, 'AAAA')
+			DoH查询(address, 'A', DNS_DOH_URL),
+			DoH查询(address, 'AAAA', DNS_DOH_URL)
 		]);
 		const ipv4List = [...new Set(aRecords.flatMap(r => {
 			const data = r.data;
@@ -2513,7 +2515,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 						: await httpConnect(host, portNum, 本次首包数据, true, TCP连接, ctx代理参数);
 				} else if (ctx代理类型 === 'turn') {
 					log(`[TURN代理] 代理到: ${host}:${portNum}`);
-					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接);
+					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2521,7 +2523,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else if (ctx代理类型 === 'sstp') {
 					log(`[SSTP代理] 代理到: ${host}:${portNum}`);
-					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接);
+					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2529,7 +2531,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else {
 					log(`[反代连接] 代理到: ${host}:${portNum}`);
-					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID);
+					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID, DNS_DOH_URL);
 					newSocket = await connectProxyIP(`${特征码字典[0]}.tp1.${特征码字典[2]}.xyz`, 1, 本次首包数据, 所有反代数组, ctx反代兜底);
 				}
 				await 安装当前连接(newSocket, 当前连接世代, downlinkDrain);
@@ -2590,13 +2592,13 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 	}
 }
 
-async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null) {
+async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null, DNS上游 = { hostname: '8.8.4.4', port: 53 }) {
 	const 请求数据 = 数据转Uint8Array(udpChunk);
 	const 请求字节数 = 请求数据.byteLength;
-	log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> 8.8.4.4:53`);
+	log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> ${DNS上游.hostname}:${DNS上游.port}`);
 	try {
 		const TCP连接 = 创建请求TCP连接器(request);
-		const tcpSocket = TCP连接({ hostname: '8.8.4.4', port: 53 });
+		const tcpSocket = TCP连接({ hostname: DNS上游.hostname, port: DNS上游.port });
 		let 魏烈思Header = respHeader;
 		const writer = tcpSocket.writable.getWriter();
 		await writer.write(请求数据);
@@ -4449,13 +4451,13 @@ async function writeTurnBytes(writer, bytes, timeoutMessage) {
 	await withTimeout(writer.write(bytes), CONNECT_TIMEOUT_MS, timeoutMessage);
 }
 
-async function turnConnect(proxy, targetHost, targetPort, TCP连接) {
+async function turnConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxy = { ...proxy, username: proxy.username ?? null, password: proxy.password ?? null };
 	const resolvedTargetHost = stripIPv6Brackets(targetHost);
 	/** @type {string | null} */
 	let targetIp = isIPv4(resolvedTargetHost) ? resolvedTargetHost : null;
 	if (!targetIp) {
-		const records = await DoH查询(resolvedTargetHost, 'A');
+		const records = await DoH查询(resolvedTargetHost, 'A', DoH解析服务);
 		const recordData = records.find(item => item.type === 1 && isIPv4(item.data))?.data;
 		targetIp = typeof recordData === 'string' ? recordData : null;
 	}
@@ -4636,7 +4638,7 @@ function internetChecksum(bytes, offset, length) {
 	return (~sum) & 0xffff;
 }
 
-async function sstpConnect(proxy, targetHost, targetPort, TCP连接) {
+async function sstpConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxy = { ...proxy, username: proxy.username ?? null, password: proxy.password ?? null };
 	let bufferedBytes = SSTP_EMPTY_BYTES, pppIdentifier = 1, socket = null, reader = null, writer = null;
 	let closedSettled = false, resolveClosed, rejectClosed;
@@ -4874,7 +4876,7 @@ async function sstpConnect(proxy, targetHost, targetPort, TCP连接) {
 		/** @type {string | null} */
 		let targetIp = isIPv4(target) ? target : null;
 		if (!targetIp) {
-			const records = await DoH查询(target, 'A');
+			const records = await DoH查询(target, 'A', DoH解析服务);
 			const recordData = records.find(item => item.type === 1 && isIPv4(item.data))?.data;
 			targetIp = typeof recordData === 'string' ? recordData : null;
 		}
@@ -5739,13 +5741,39 @@ function 替换星号为随机字符(内容) {
 	});
 }
 
+function 解析DNS上游(value) {
+	const fallback = { hostname: '8.8.4.4', port: 53 };
+	if (typeof value !== 'string' || !value.trim()) return fallback;
+	try {
+		const url = new URL(`tcp://${value.trim()}`);
+		const hostname = url.hostname.replace(/^\[|\]$/g, '');
+		const port = url.port ? Number(url.port) : 53;
+		if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (url.pathname && url.pathname !== '/') || url.search || url.hash || url.username || url.password) throw new Error('invalid DNS upstream');
+		return { hostname, port };
+	} catch (error) {
+		console.warn(`[DNS配置] DNS_FORWARD_UPSTREAM نامعتبر است؛ استفاده از 8.8.4.4:53: ${error.message}`);
+		return fallback;
+	}
+}
+function 解析DoH地址(value) {
+	const fallback = 'https://cloudflare-dns.com/dns-query';
+	if (typeof value !== 'string' || !value.trim()) return fallback;
+	try {
+		const url = new URL(value.trim());
+		if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw new Error('DoH endpoint must use HTTPS without embedded credentials');
+		return url.toString();
+	} catch (error) {
+		console.warn(`[DNS配置] DNS_DOH_URL نامعتبر است؛ استفاده از Cloudflare DoH: ${error.message}`);
+		return fallback;
+	}
+}
 const DoH缓存 = {};
 const DoH缓存最大条目 = 256;
 const DoH记录类型映射 = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, SRV: 33, HTTPS: 65 };
 async function DoH查询(域名, 记录类型, DoH解析服务 = "https://cloudflare-dns.com/dns-query") {
 	const 规范化域名 = String(域名 || '').trim().toLowerCase().replace(/\.$/, '');
 	const 规范化记录类型 = String(记录类型 || '').trim().toUpperCase();
-	const 缓存键 = `${规范化域名}:${规范化记录类型}`;
+	const 缓存键 = DoH解析服务 + '|' + 规范化域名 + ':' + 规范化记录类型;
 	const qtype = DoH记录类型映射[规范化记录类型] || 1;
 	const 当前时间戳 = Date.now();
 	const 现缓存项 = DoH缓存[缓存键];
@@ -6757,7 +6785,7 @@ function sha224(s) {
 	return hex;
 }
 
-async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000') {
+async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000', DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxyIP = proxyIP.toLowerCase();
 	function 解析地址端口字符串(str) {
 		let 地址 = str, 端口 = 443;
@@ -6802,8 +6830,8 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 		}
 
 		const [txtRecords, aRecords] = await Promise.all([
-			DoH查询(地址, 'TXT'),
-			DoH查询(地址, 'A')
+			DoH查询(地址, 'TXT', DoH解析服务),
+			DoH查询(地址, 'A', DoH解析服务)
 		]);
 
 		const txtData = txtRecords.filter(r => r.type === 16).map(r => (r.data));
@@ -6821,7 +6849,7 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 			continue;
 		}
 
-		const aaaaRecords = await DoH查询(地址, 'AAAA');
+		const aaaaRecords = await DoH查询(地址, 'AAAA', DoH解析服务);
 		const ipv6List = aaaaRecords.filter(r => r.type === 28).map(r => `[${r.data}]`);
 		if (ipv6List.length > 0) {
 			log(`[反代解析] ${地址} 未获取到TXT和A记录，使用AAAA记录，共${ipv6List.length}个结果`);
