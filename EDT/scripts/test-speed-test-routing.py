@@ -15,7 +15,7 @@ queue_start = source.index("function 创建上行写入队列")
 queue_end = source.find("\nfunction ", queue_start + 10)
 queue_source = source[queue_start:queue_end if queue_end >= 0 else None]
 assert "const 上行合包目标字节 = 64 * 1024" in source, "Upload batch target must remain 64 KiB"
-assert "}, 4);" in queue_source, "Upload queue must use the 4 ms coalescing window"
-assert "}, 1);" not in queue_source, "Old 1 ms coalescing timer is still present"
+assert "const 合包最大等待毫秒 = 2;" in queue_source, "Upload queue must keep the configured bounded 2 ms coalescing window"
+assert "}, 合包最大等待毫秒);" in queue_source, "Upload queue timer must use the bounded coalescing setting"
 
-print("Speed-test routing and 64 KiB / 4 ms upload batching regression checks passed.")
+print("Speed-test routing and adaptive upload batching regression checks passed.")
