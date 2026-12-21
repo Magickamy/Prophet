@@ -139,6 +139,8 @@ jobs:
           git show "$BASE_SHA:_worker.js" > /tmp/worker-before.js
           echo "Comparing candidate against main merge-base $BASE_SHA"
           node EDT/scripts/bench-upload-queue.mjs /tmp/worker-before.js _worker.js --assert-no-regression
+      - name: Benchmark upload concurrency and batch-size matrix
+        run: node EDT/scripts/bench-upload-queue.mjs --matrix
       - name: Commit validated Worker instrumentation
         if: github.event_name != 'pull_request'
         shell: bash
