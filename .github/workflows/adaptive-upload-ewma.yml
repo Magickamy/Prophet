@@ -39,4 +39,6 @@ jobs:
           node --test EDT/scripts/test-upload-pipeline.mjs
 
       - name: Compare synthetic upload benchmark with main
-        run: node EDT/scripts/benchmark-upload-pipeline.mjs | tee adaptive-upload-benchmark.json
+        run: |
+          set -euo pipefail
+          node EDT/scripts/benchmark-upload-pipeline.mjs | tee adaptive-upload-benchmark.json
