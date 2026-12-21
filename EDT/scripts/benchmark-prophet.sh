@@ -82,7 +82,7 @@ record_probe() {
   jq -cn --arg ts "$(date -u +%FT%TZ)" --arg route "$route" --arg name "$name" \
     --arg code "${code:-000}" --arg total "${total:-}" --arg connect "${connect:-}" \
     --arg tls "${tls:-}" --arg first "${first:-}" --arg rc "$rc" \
-    '{type:"probe",timestamp:$ts,route:$route,test:$name,status:(if ($rc=="0" and $code|test("^[23][0-9][0-9]$")) then "ok" else "error" end),
+    '{type:"probe",timestamp:$ts,route:$route,test:$name,status:(if ($rc=="0" and ($code|test("^[23][0-9][0-9]$")) ) then "ok" else "error" end),
       http_code:(try ($code|tonumber) catch null),total_s:(try ($total|tonumber) catch null),
       connect_s:(try ($connect|tonumber) catch null),tls_s:(try ($tls|tonumber) catch null),
       ttfb_s:(try ($first|tonumber) catch null),curl_exit:($rc|tonumber)}' >> "$OUT"
