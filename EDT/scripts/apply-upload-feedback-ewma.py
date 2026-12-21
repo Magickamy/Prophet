@@ -16,7 +16,7 @@ def replace_once(old, new, label):
 
 replace_once(
     "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;",
-    "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;\\n\\tlet 写入耗时EWMA = 0;",
+    "const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;\n\tlet 写入耗时EWMA = 0;",
     "write EWMA state"
 )
 replace_once(
@@ -39,7 +39,7 @@ if update not in source:
     count = source.count(old_write)
     if count != 2:
         raise SystemExit(f"write EWMA updates: expected 2 write completion paths, found {count}")
-    source = source.replace(old_write, old_write + "\\n\\t\\t\\t\\t\\t\\t" + update)
+    source = source.replace(old_write, old_write + "\n\t\\t\\t\\t\\t\\t" + update)
     changes.append("success/error write EWMA updates")
 replace_once(
     "更新合包目标(chunk.byteLength, Date.now());",
