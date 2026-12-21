@@ -56,6 +56,7 @@ function createQueue(options) {
     重试连接: options.retryConnection,
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
+    启用诊断: options.diagnostics === true,
   });
 }
 
