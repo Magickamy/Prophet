@@ -13,19 +13,19 @@ def replace_once(old, new, label):
 
 replace_once(
     "\t\tconst host = hosts[0];",
-    "\t\tconst host = hosts[0];\n\t\tconst DNS_UDP_UPSTREAM = 解析DNS上游(env.DNS_UDP_UPSTREAM);\n\t\tconst DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);",
+    "\t\tconst host = hosts[0];\n\t\tconst DNS_FORWARD_UPSTREAM = 解析DNS上游(env.DNS_FORWARD_UPSTREAM);\n\t\tconst DNS_DOH_URL = 解析DoH地址(env.DNS_DOH_URL);",
     "request-scoped DNS settings",
 )
 
 for old, new, label in [
     ("await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接)", "await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "admin TURN DNS"),
     ("await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接)", "await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS_DOH_URL)", "admin SSTP DNS"),
-    ("forwardataudp(首包.rawData, 叉桥, udpRespHeader, request)", "forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_UDP_UPSTREAM)", "XHTTP first DNS packet"),
-    ("forwardataudp(value, 叉桥, udpRespHeader, request)", "forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_UDP_UPSTREAM)", "XHTTP DNS packet"),
-    ("forwardataudp(payload, grpcBridge, null, request)", "forwardataudp(payload, grpcBridge, null, request, null, DNS_UDP_UPSTREAM)", "gRPC DNS payload"),
-    ("forwardataudp(rawData, grpcBridge, null, request)", "forwardataudp(rawData, grpcBridge, null, request, null, DNS_UDP_UPSTREAM)", "gRPC DNS frame"),
-    ("forwardataudp(chunk, serverSock, null, request)", "forwardataudp(chunk, serverSock, null, request, null, DNS_UDP_UPSTREAM)", "WebSocket DNS chunk"),
-    ("forwardataudp(rawData, serverSock, respHeader, request)", "forwardataudp(rawData, serverSock, respHeader, request, null, DNS_UDP_UPSTREAM)", "WebSocket DNS first frame"),
+    ("forwardataudp(首包.rawData, 叉桥, udpRespHeader, request)", "forwardataudp(首包.rawData, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "XHTTP first DNS packet"),
+    ("forwardataudp(value, 叉桥, udpRespHeader, request)", "forwardataudp(value, 叉桥, udpRespHeader, request, null, DNS_FORWARD_UPSTREAM)", "XHTTP DNS packet"),
+    ("forwardataudp(payload, grpcBridge, null, request)", "forwardataudp(payload, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "gRPC DNS payload"),
+    ("forwardataudp(rawData, grpcBridge, null, request)", "forwardataudp(rawData, grpcBridge, null, request, null, DNS_FORWARD_UPSTREAM)", "gRPC DNS frame"),
+    ("forwardataudp(chunk, serverSock, null, request)", "forwardataudp(chunk, serverSock, null, request, null, DNS_FORWARD_UPSTREAM)", "WebSocket DNS chunk"),
+    ("forwardataudp(rawData, serverSock, respHeader, request)", "forwardataudp(rawData, serverSock, respHeader, request, null, DNS_FORWARD_UPSTREAM)", "WebSocket DNS first frame"),
     ("DoH查询(address, 'A')", "DoH查询(address, 'A', DNS_DOH_URL)", "preload A lookup"),
     ("DoH查询(address, 'AAAA')", "DoH查询(address, 'AAAA', DNS_DOH_URL)", "preload AAAA lookup"),
     ("turnConnect(ctx代理参数, host, portNum, TCP连接)", "turnConnect(ctx代理参数, host, portNum, TCP连接, DNS_DOH_URL)", "TURN outbound DNS"),
@@ -48,7 +48,7 @@ for old, new, label in [
 call = "await forwardataudp(tcpDNS查询, webSocket, null, request, (dnsRespChunk) => {"
 start = source.index(call)
 end = source.index("\n\t\t});", start)
-source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_UDP_UPSTREAM);", 1)
+source = source[:end] + source[end:].replace("\n\t\t});", "\n\t\t}, DNS_FORWARD_UPSTREAM);", 1)
 
 replace_once(
     "if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || url.pathname !== '/' || url.username || url.password) throw new Error('invalid DNS upstream');",
@@ -71,7 +71,7 @@ helpers = """function 解析DNS上游(value) {
 \t\tif (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || url.pathname !== '/' || url.username || url.password) throw new Error('invalid DNS upstream');
 \t\treturn { hostname, port };
 \t} catch (error) {
-\t\tconsole.warn(`[DNS配置] DNS_UDP_UPSTREAM نامعتبر است؛ استفاده از 8.8.4.4:53: ${error.message}`);
+\t\tconsole.warn(`[DNS配置] DNS_FORWARD_UPSTREAM نامعتبر است؛ استفاده از 8.8.4.4:53: ${error.message}`);
 \t\treturn fallback;
 \t}
 }
@@ -92,4 +92,4 @@ replace_once("const DoH缓存 = {};", helpers + "const DoH缓存 = {};", "DNS co
 
 # The UDP DNS-over-TCP adapter has a response wrapper; pass the request-scoped upstream after it.
 path.write_text(source, encoding="utf-8")
-print("Applied request-scoped DNS_UDP_UPSTREAM and DNS_DOH_URL settings.")
+print("Applied request-scoped DNS_FORWARD_UPSTREAM and DNS_DOH_URL settings.")
