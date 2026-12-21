@@ -10,6 +10,8 @@ on:
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
       - "EDT/scripts/bench-upload-queue.mjs"
+      - "EDT/scripts/instrument-ws-diagnostics.py"
+      - "EDT/scripts/test-ws-diagnostics.mjs"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -23,17 +25,27 @@ on:
       - "_worker.js"
       - "EDT/scripts/test-websocket-transport.mjs"
       - "EDT/scripts/test-upload-pipeline.mjs"
+      - "EDT/scripts/bench-upload-queue.mjs"
+      - "EDT/scripts/instrument-ws-diagnostics.py"
+      - "EDT/scripts/test-speed-test-routing.py"
       - "EDT/scripts/patch-websocket-transport.py"
       - "EDT/scripts/patch-admin-proxy.py"
       - ".github/workflows/validate-worker.yml"
+      - "EDT/scripts/test-ws-diagnostics.mjs"
   workflow_dispatch:
+    inputs:
+      run_live_benchmark:
+        description: "Run a smoke benchmark against the already-deployed production endpoint (not a candidate-code test)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
   group: worker-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -61,6 +73,8 @@ jobs:
             git apply --check prophet-upload-buffer-fix.patch
             git apply prophet-upload-buffer-fix.patch
           fi
+      - name: Instrument optional WebSocket diagnostics
+        run: python3 EDT/scripts/instrument-ws-diagnostics.py
       - name: Apply admin static asset proxy patch
         run: python3 EDT/scripts/patch-admin-proxy.py
       - name: Verify admin proxy patch idempotency
@@ -73,44 +87,35 @@ jobs:
         run: node --test EDT/scripts/test-websocket-transport.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Test WebSocket diagnostics histograms
+        run: node --test EDT/scripts/test-ws-diagnostics.mjs
       - name: Compare upload queue simulation before and after patch
         run: |
-          git show HEAD:_worker.js > /tmp/worker-before.js
-          node EDT/scripts/bench-upload-queue.mjs /tmp/worker-before.js _worker.js
-      - name: Commit and push validated Worker
+          BASE_SHA="$(git merge-base origin/main HEAD)"
+          git show "$BASE_SHA:_worker.js" > /tmp/worker-before.js
+          echo "Comparing candidate against main merge-base $BASE_SHA"
+          node EDT/scripts/bench-upload-queue.mjs /tmp/worker-before.js _worker.js --assert-no-regression
+      - name: Commit validated Worker instrumentation
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           if git diff --quiet -- _worker.js; then
-            echo "Worker already contains the patch."
+            echo "Worker source is already up to date."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add _worker.js EDT/scripts/test-upload-pipeline.mjs EDT/scripts/bench-upload-queue.mjs
-          git commit -m "Improve WebSocket backpressure and downlink latency"
+          git add _worker.js
+          git commit -m "Gate optional WebSocket diagnostics"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-      - name: Package Worker source for direct Pages deployment
-        run: |
-          python3 - <<'PY'
-          import base64
-          import gzip
-          from pathlib import Path
-          source = Path("_worker.js").read_bytes()
-          compressed = gzip.compress(source, compresslevel=9, mtime=0)
-          output = Path("logs/worker-source.gz.b64")
-          output.parent.mkdir(parents=True, exist_ok=True)
-          output.write_text(base64.b64encode(compressed).decode("ascii"), encoding="ascii")
-          print(f"Worker source: {len(source)} bytes; gzip: {len(compressed)} bytes")
-          PY
-
       - name: Install Xray benchmark client
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_live_benchmark == true
         run: |
           curl -fsSL --max-time 30 https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip -o /tmp/xray.zip
           unzip -oq /tmp/xray.zip xray -d /tmp/xray-bin
           echo "/tmp/xray-bin" >> "$GITHUB_PATH"
-      - name: Benchmark direct and tunneled throughput
-        if: github.event_name != 'pull_request'
+      - name: Benchmark deployed production endpoint (smoke test only)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_live_benchmark == true
         env:
           PROPHET_UUID: ${{ secrets.PROPHET_UUID }}
           BENCH_BYTES: "3000000"
@@ -118,21 +123,8 @@ jobs:
           BENCH_TIMEOUT: "18"
           BENCH_PROBE_TIMEOUT: "8"
         run: bash EDT/scripts/benchmark-prophet.sh logs/benchmark-latest.jsonl
-      - name: Persist benchmark history
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          mkdir -p logs
-          cat logs/benchmark-latest.jsonl >> logs/benchmark-history.jsonl
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add logs/benchmark-latest.jsonl logs/benchmark-history.jsonl logs/xray-diagnostic.log logs/worker-source.gz.b64
-          if ! git diff --cached --quiet; then
-            git commit -m "Record automatic Prophet speed benchmark"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
       - name: Upload benchmark log
-        if: always() && github.event_name != 'pull_request'
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_live_benchmark == true
         uses: actions/upload-artifact@v6
         with:
           name: prophet-speed-benchmark-${{ github.run_number }}

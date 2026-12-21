@@ -32,6 +32,10 @@ function createQueue(options) {
     Uint8Array,
     ArrayBuffer,
     Promise,
+    performance,
+    创建WS延迟直方图() { return { count: 0, sum: 0, max: 0, buckets: [0,0,0,0,0,0,0,0,0] }; },
+    记录WS延迟(histogram, value) { const ms = Math.max(0, Number(value) || 0); histogram.count++; histogram.sum += ms; histogram.max = Math.max(histogram.max, ms); const limits = [1,2,4,8,16,32,64,128]; let i=0; while(i<limits.length && ms>limits[i]) i++; histogram.buckets[i]++; },
+    汇总WS延迟(histogram) { if (!histogram.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target=Math.ceil(histogram.count*.95); let n=0,p95=256; const limits=[1,2,4,8,16,32,64,128,256]; for(let i=0;i<histogram.buckets.length;i++){n+=histogram.buckets[i];if(n>=target){p95=limits[i];break;}} return { count: histogram.count, meanMs: histogram.sum/histogram.count, maxMs: histogram.max, p95Ms:p95 }; },
     setTimeout,
     clearTimeout,
     数据转Uint8Array(value) {
@@ -52,6 +56,7 @@ function createQueue(options) {
     重试连接: options.retryConnection,
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
+    启用诊断: options.diagnostics === true,
   });
 }
 
@@ -85,7 +90,7 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
     },
   };
 
-  const queue = createQueue({ getWriter: () => writer });
+  const queue = createQueue({ getWriter: () => writer, diagnostics: true });
   for (let id = 1; id <= 5; id++) queue.写入(chunk(id));
   await queue.等待空();
 
@@ -100,6 +105,22 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
   assert.equal(stats.writeCount, 5);
   assert.equal(stats.maxPendingWrites, 2);
   assert.equal(stats.maxBatchBytes, 64 * 1024);
+  assert.equal(stats.activeWriteBytes, 0);
+  assert.ok(stats.maxActiveWriteBytes > 0);
+  assert.equal(stats.writeLatency.count, 5);
+  assert.ok(stats.writeLatency.p95Ms >= 1);
+});
+
+
+test("keeps telemetry allocations and active-byte accounting disabled by default", async () => {
+  const writer = { write: () => Promise.resolve() };
+  const queue = createQueue({ getWriter: () => writer });
+  await queue.写入(chunk(31));
+  await queue.等待空();
+  const stats = queue.统计();
+  assert.equal(stats.writeLatency, null);
+  assert.equal(stats.activeWriteBytes, 0);
+  assert.equal(stats.maxActiveWriteBytes, 0);
 });
 
 test("starts a second write when new data arrives while the first write is pending", async () => {

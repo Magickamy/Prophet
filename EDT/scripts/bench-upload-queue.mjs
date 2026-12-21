@@ -2,6 +2,7 @@
 // Usage: node EDT/scripts/bench-upload-queue.mjs [worker.js ...]
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import assert from "node:assert/strict";
 
 const cut = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
@@ -14,6 +15,9 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
     上行合包目标字节: 65536, 上行队列最大字节: 16 << 20, 上行队列最大条目: 4096,
     Uint8Array, ArrayBuffer, Promise, setTimeout, clearTimeout: id => timers.delete(id),
     Date: { now: () => now }, performance: { now: () => now },
+    创建WS延迟直方图: () => ({ count: 0, sum: 0, max: 0, buckets: [0,0,0,0,0,0,0,0,0] }),
+    记录WS延迟(h, v) { h.count++; h.sum += v; h.max = Math.max(h.max, v); const limits=[1,2,4,8,16,32,64,128]; let i=0; while(i<limits.length && v>limits[i]) i++; h.buckets[i]++; },
+    汇总WS延迟(h) { if (!h.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target=Math.ceil(h.count*.95); let n=0,p95=256; const limits=[1,2,4,8,16,32,64,128,256]; for(let i=0;i<h.buckets.length;i++){n+=h.buckets[i];if(n>=target){p95=limits[i];break;}} return { count:h.count, meanMs:h.sum/h.count, maxMs:h.max, p95Ms:p95 }; },
     数据转Uint8Array: v => v, log() {},
   };
   const create = vm.runInNewContext(
@@ -59,10 +63,33 @@ const workloads = {
   "bursts": { chunk: 4096, everyMs: 2, burst: 64, latencyMs: 20, bytesPerMs: 4000 },
   "slow consumer": { chunk: 16384, everyMs: 4, latencyMs: 10, bytesPerMs: 1000 },
 };
-const paths = process.argv.slice(2).length ? process.argv.slice(2) : ["_worker.js"];
+const rawArgs = process.argv.slice(2);
+const assertNoRegression = rawArgs.includes("--assert-no-regression");
+const paths = rawArgs.filter(arg => arg !== "--assert-no-regression");
+const selectedPaths = paths.length ? paths : ["_worker.js"];
+const results = {};
 for (const [name, load] of Object.entries(workloads)) {
   const rows = {};
-  for (const path of paths) rows[path] = await run(path, load);
-  console.log("\n" + name);
+  for (const path of selectedPaths) rows[path] = await run(path, load);
+  results[name] = rows;
+  console.log("\\n" + name);
   console.table(rows);
+  for (const [path, result] of Object.entries(rows)) {
+    assert.equal(result.corruptedKiB, 0, path + " corrupted payload in " + name);
+  }
+  if (assertNoRegression && selectedPaths.length >= 2) {
+    const baseline = rows[selectedPaths[0]];
+    for (const candidatePath of selectedPaths.slice(1)) {
+      const candidate = rows[candidatePath];
+      assert.ok(candidate["KiB/s"] >= baseline["KiB/s"] * 0.98,
+        candidatePath + " throughput regression in " + name);
+      assert.ok(candidate.p95ms <= baseline.p95ms * 1.05 + 1,
+        candidatePath + " p95 latency regression in " + name);
+      assert.ok(candidate.peakQueueKiB <= baseline.peakQueueKiB * 1.05 + 1,
+        candidatePath + " queue memory regression in " + name);
+    }
+  }
+}
+if (assertNoRegression && selectedPaths.length >= 2) {
+  console.log("\\nSynthetic comparison passed: no payload corruption or material regression.");
 }
