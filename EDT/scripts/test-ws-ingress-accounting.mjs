@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+// Regression guard: active-frame bytes stay charged until serialized handling finishes.
 const source = readFileSync(new URL("../../_worker.js", import.meta.url), "utf8");
 
 test("ingress queue retains active frame bytes until handler completion", () => {
