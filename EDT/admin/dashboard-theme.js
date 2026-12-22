@@ -34,12 +34,14 @@
       '<svg class="collapse-icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>' +
     '</div>' +
     '<div class="module-content" id="ptDnsSettingsContent">' +
-      '<div class="form-group"><label for="ptDnsForward">Client DNS forwarding · DNS_FORWARD_UPSTREAM</label>' +
+      '<div class="form-group"><label for="ptDnsForwardProvider">Client DNS forwarding · DNS_FORWARD_UPSTREAM</label>' +
+        '<select id="ptDnsForwardProvider" aria-label="Client DNS provider"><option value="custom">Custom</option></select>' +
         '<input type="text" id="ptDnsForward" inputmode="url" autocomplete="off" spellcheck="false" placeholder="1.1.1.1:53">' +
-        '<small>DNS-over-TCP upstream in host:port format. Example: 1.1.1.1:53.</small></div>' +
-      '<div class="form-group"><label for="ptDnsDoh">Worker resolver · DNS_DOH_URL</label>' +
+        '<small>Choose a provider or select Custom and enter a DNS-over-TCP host:port address.</small></div>' +
+      '<div class="form-group"><label for="ptDnsDohProvider">Worker resolver · DNS_DOH_URL</label>' +
+        '<select id="ptDnsDohProvider" aria-label="Worker DoH provider"><option value="custom">Custom</option></select>' +
         '<input type="url" id="ptDnsDoh" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cloudflare-dns.com/dns-query">' +
-        '<small>HTTPS endpoint supporting RFC 8484 POST with application/dns-message.</small></div>' +
+        '<small>Choose an RFC 8484 DoH endpoint or use Custom for a manual HTTPS URL. Endpoint must support POST application/dns-message.</small></div>' +
       '<div class="pt-dns-actions"><button type="button" class="btn btn-primary" id="ptDnsSave">Save DNS settings</button>' +
         '<button type="button" class="btn btn-secondary" id="ptDnsReset">Use environment defaults</button></div>' +
       '<p class="pt-disclaimer" id="ptDnsStatus" role="status" aria-live="polite">Loading DNS configuration…</p>' +
@@ -91,6 +93,55 @@
   document.body.appendChild(sidebar);
 
   var $ = function (id) { return document.getElementById(id); };
+  var dnsProviderPresets = {
+    forwarding: [
+      ['Cloudflare · Standard','1.1.1.1:53'],['Cloudflare · Malware blocking','1.1.1.2:53'],['Cloudflare · Family','1.1.1.3:53'],
+      ['Google Public DNS','8.8.8.8:53'],['Quad9 · Security','9.9.9.9:53'],['Quad9 · Unfiltered','9.9.9.10:53'],
+      ['OpenDNS · Standard','208.67.222.222:53'],['OpenDNS · FamilyShield','208.67.222.123:53'],
+      ['AdGuard · Default','94.140.14.14:53'],['AdGuard · Family','94.140.14.15:53'],
+      ['CleanBrowsing · Security','185.228.168.9:53'],['CleanBrowsing · Family','185.228.168.168:53'],
+      ['Control D · Unfiltered','76.76.2.0:53'],['Control D · Ads & tracking','76.76.2.2:53'],
+      ['DNS.SB','185.222.222.222:53'],['Yandex · Basic','77.88.8.8:53']
+    ],
+    doh: [
+      ['Cloudflare · Standard','https://cloudflare-dns.com/dns-query'],
+      ['Cloudflare · Malware blocking','https://security.cloudflare-dns.com/dns-query'],
+      ['Google Public DNS','https://dns.google/dns-query'],
+      ['Quad9 · Security','https://dns.quad9.net/dns-query'],
+      ['Quad9 · Unfiltered','https://dns10.quad9.net/dns-query'],
+      ['OpenDNS · Standard','https://dns.opendns.com/dns-query'],
+      ['OpenDNS · FamilyShield','https://doh.familyshield.opendns.com/dns-query'],
+      ['AdGuard · Default','https://dns.adguard-dns.com/dns-query'],
+      ['CleanBrowsing · Security','https://doh.cleanbrowsing.org/doh/security-filter/'],
+      ['Control D · Unfiltered','https://freedns.controld.com/p0'],
+      ['DNS.SB','https://doh.dns.sb/dns-query'],
+      ['Yandex · Basic','https://common.dot.dns.yandex.net/dns-query']
+    ]
+  };
+  function setupDnsProviderPicker(kind, selectId, inputId) {
+    var select = $(selectId), input = $(inputId);
+    if (!select || !input) return;
+    var presets = dnsProviderPresets[kind] || [];
+    presets.forEach(function (preset) {
+      var option = document.createElement('option');
+      option.value = preset[1];
+      option.textContent = preset[0];
+      select.appendChild(option);
+    });
+    function syncSelection() {
+      var match = presets.find(function (preset) { return preset[1] === input.value.trim(); });
+      select.value = match ? match[1] : 'custom';
+    }
+    select.addEventListener('change', function () {
+      if (select.value !== 'custom') input.value = select.value;
+      else input.focus();
+    });
+    input.addEventListener('input', syncSelection);
+    syncSelection();
+  }
+  setupDnsProviderPicker('forwarding', 'ptDnsForwardProvider', 'ptDnsForward');
+  setupDnsProviderPicker('doh', 'ptDnsDohProvider', 'ptDnsDoh');
+
   var dnsStatus = $('ptDnsStatus');
   function setDnsStatus(message, isError) {
     if (!dnsStatus) return;
