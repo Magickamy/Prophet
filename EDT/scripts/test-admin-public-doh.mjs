@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const js = readFileSync(new URL('../admin/dashboard-theme.js', import.meta.url), 'utf8');
+
+test('admin exposes independent public DoH upstream provider and custom input', () => {
+  for (const id of ['ptDnsPublicDohProvider','ptDnsPublicDoh']) {
+    assert.ok(js.includes('id="' + id + '"'), 'missing public DoH control: ' + id);
+  }
+  assert.match(js, /DNS_DOH_UPSTREAM_URL/);
+  assert.match(js, /setupDnsProviderPicker\('doh', 'ptDnsPublicDohProvider', 'ptDnsPublicDoh'\)/);
+  assert.match(js, /dohUpstream:\s*reset \? '' : \$\('ptDnsPublicDoh'\)\.value\.trim\(\)/);
+  assert.match(js, /data\.dohUpstream/);
+  assert.match(js, /must not point back to this Worker hostname/);
+});

@@ -41,7 +41,11 @@
       '<div class="form-group"><label for="ptDnsDohProvider">Worker resolver · DNS_DOH_URL</label>' +
         '<select id="ptDnsDohProvider" aria-label="Worker DoH provider"><option value="custom">Custom</option></select>' +
         '<input type="url" id="ptDnsDoh" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cloudflare-dns.com/dns-query">' +
-        '<small>Choose an RFC 8484 DoH endpoint or use Custom for a manual HTTPS URL. Endpoint must support POST application/dns-message.</small></div>' +
+        '<small>Internal Worker lookups. Keep this separate from the public DoH service to avoid an extra self-request.</small></div>' +
+      '<div class="form-group"><label for="ptDnsPublicDohProvider">Public DoH upstream · DNS_DOH_UPSTREAM_URL</label>' +
+        '<select id="ptDnsPublicDohProvider" aria-label="Public DoH upstream provider"><option value="custom">Custom</option></select>' +
+        '<input type="url" id="ptDnsPublicDoh" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cloudflare-dns.com/dns-query">' +
+        '<small>Upstream used by the public /dns-query endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
       '<div class="pt-dns-actions"><button type="button" class="btn btn-primary" id="ptDnsSave">Save DNS settings</button>' +
         '<button type="button" class="btn btn-secondary" id="ptDnsReset">Use environment defaults</button></div>' +
       '<p class="pt-disclaimer" id="ptDnsStatus" role="status" aria-live="polite">Loading DNS configuration…</p>' +
@@ -141,6 +145,7 @@
   }
   setupDnsProviderPicker('forwarding', 'ptDnsForwardProvider', 'ptDnsForward');
   setupDnsProviderPicker('doh', 'ptDnsDohProvider', 'ptDnsDoh');
+  setupDnsProviderPicker('doh', 'ptDnsPublicDohProvider', 'ptDnsPublicDoh');
 
   var dnsStatus = $('ptDnsStatus');
   function setDnsStatus(message, isError) {
@@ -155,9 +160,11 @@
       if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
       $('ptDnsForward').value = data.forwarding || '';
       $('ptDnsDoh').value = data.doh || '';
+      $('ptDnsPublicDoh').value = data.dohUpstream || '';
       setDnsStatus('Loaded from ' +
         (data.forwardingOverride ? 'KV override' : 'environment/default') + ' · ' +
-        (data.dohOverride ? 'KV override' : 'environment/default') +
+        (data.dohOverride ? 'KV override' : 'environment/default') + ' · Public DoH: ' +
+        (data.dohUpstreamOverride ? 'KV override' : 'environment/default') +
         '. Changes are applied to new requests.', false);
     } catch (error) {
       setDnsStatus('Could not load DNS settings: ' + (error.message || error), true);
@@ -176,15 +183,18 @@
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
           forwarding: reset ? '' : $('ptDnsForward').value.trim(),
-          doh: reset ? '' : $('ptDnsDoh').value.trim()
+          doh: reset ? '' : $('ptDnsDoh').value.trim(),
+          dohUpstream: reset ? '' : $('ptDnsPublicDoh').value.trim()
         })
       });
       var data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
       $('ptDnsForward').value = data.forwarding || '';
       $('ptDnsDoh').value = data.doh || '';
+      $('ptDnsPublicDoh').value = data.dohUpstream || '';
       setDnsStatus('Saved. Forwarding: ' + (data.forwardingOverride ? 'KV override' : 'environment/default') +
         ' · Worker DoH: ' + (data.dohOverride ? 'KV override' : 'environment/default') +
+        ' · Public DoH upstream: ' + (data.dohUpstreamOverride ? 'KV override' : 'environment/default') +
         '. New requests use these settings.', false);
     } catch (error) {
       setDnsStatus('Save failed: ' + (error.message || error), true);

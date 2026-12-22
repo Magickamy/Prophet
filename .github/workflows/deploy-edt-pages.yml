@@ -33,10 +33,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Apply public DoH admin controls
+        run: python3 EDT/scripts/apply-admin-public-doh.py
+
       - name: Validate dashboard JavaScript
         run: node --check EDT/admin/dashboard-theme.js
       - name: Test Prophet dashboard UI
         run: node --test EDT/scripts/test-dashboard-ui.mjs
+
+      - name: Test public DoH admin controls
+        run: node --test EDT/scripts/test-admin-public-doh.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
