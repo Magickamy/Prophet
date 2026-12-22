@@ -57,3 +57,15 @@ test('dashboard interaction script is outside inert HTML templates', () => {
   assert.ok(scriptAt > templateEnd, 'dashboard script must be outside inert templates');
   assert.ok(scriptAt < bodyEnd, 'dashboard script must execute before the final body close');
 });
+
+
+test('admin dashboard exposes authenticated runtime DNS resolver controls', () => {
+  for (const id of ['ptDnsSettingsModule','ptDnsForward','ptDnsDoh','ptDnsSave','ptDnsReset','ptDnsStatus']) {
+    assert.ok(js.includes('id="' + id + '"') || js.includes("id='" + id + "'"), 'missing DNS control: ' + id);
+  }
+  assert.match(js, /\/admin\/dns-config/);
+  assert.match(js, /DNS_FORWARD_UPSTREAM/);
+  assert.match(js, /DNS_DOH_URL/);
+  assert.match(js, /data-pt-target/);
+  assert.match(js, /key:'dns'/);
+});
