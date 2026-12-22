@@ -31,18 +31,20 @@ replace_once(
 )
 
 replace_once(
-    "        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +\n",
-    "        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +\n" +
-      '<div class="form-group pt-dns-connection"><label for="ptDnsEndpoint">Public DoH endpoint</label>' +\n" +
-        '<input type="url" id="ptDnsEndpoint" readonly spellcheck="false" placeholder="Generated after first admin load">' +\n" +
-        '<small>A unique 192-bit path is stored in KV and remains stable across restarts and deployments.</small></div>' +\n" +
-      '<div class="form-group pt-dns-connection"><label for="ptDnsIPv4">Cloudflare Anycast IPv4</label>' +\n" +
-        '<input type="text" id="ptDnsIPv4" readonly spellcheck="false" placeholder="Resolving A records…">' +\n" +
-        '<small>Shared Cloudflare edge addresses resolved for this hostname; they are not dedicated Worker IPs.</small></div>' +\n" +
-      '<div class="form-group pt-dns-connection"><label for="ptDnsTLS">TLS / SNI connection</label>' +\n" +
-        '<input type="text" id="ptDnsTLS" readonly spellcheck="false" placeholder="HTTPS · port 443">' +\n" +
-        '<small>Use the hostname as TLS SNI and HTTP Host. The Pages Worker accepts DoH over HTTPS, not raw DNS on port 53.</small></div>' +\n" +
-      '<div class="pt-dns-actions"><button type="button" class="btn btn-secondary" id="ptDnsRotatePath">Rotate public DoH path</button></div>' +\n",
+    """        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+""",
+    """        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+      '<div class="form-group pt-dns-connection"><label for="ptDnsEndpoint">Public DoH endpoint</label>' +
+        '<input type="url" id="ptDnsEndpoint" readonly spellcheck="false" placeholder="Generated after first admin load">' +
+        '<small>A unique 192-bit path is stored in KV and remains stable across restarts and deployments.</small></div>' +
+      '<div class="form-group pt-dns-connection"><label for="ptDnsIPv4">Cloudflare Anycast IPv4</label>' +
+        '<input type="text" id="ptDnsIPv4" readonly spellcheck="false" placeholder="Resolving A records…">' +
+        '<small>Shared Cloudflare edge addresses resolved for this hostname; they are not dedicated Worker IPs.</small></div>' +
+      '<div class="form-group pt-dns-connection"><label for="ptDnsTLS">TLS / SNI connection</label>' +
+        '<input type="text" id="ptDnsTLS" readonly spellcheck="false" placeholder="HTTPS · port 443">' +
+        '<small>Use the hostname as TLS SNI and HTTP Host. The Pages Worker accepts DoH over HTTPS, not raw DNS on port 53.</small></div>' +
+      '<div class="pt-dns-actions"><button type="button" class="btn btn-secondary" id="ptDnsRotatePath">Rotate public DoH path</button></div>' +
+""",
     "public DoH connection details",
 )
 
