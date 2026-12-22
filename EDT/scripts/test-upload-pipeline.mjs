@@ -61,7 +61,7 @@ function createQueue(options) {
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
     启用诊断: options.diagnostics === true,
-    连接参数: options.connectionParameters,
+    连接参数: options.connectionParameters || (options.writeTimeoutMs ? { initialTimeoutMs: options.writeTimeoutMs, minTimeoutMs: options.writeTimeoutMs, maxTimeoutMs: options.writeTimeoutMs } : undefined),
   });
 }
 
