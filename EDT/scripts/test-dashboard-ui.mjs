@@ -101,9 +101,9 @@ test('DNS settings offer known providers and custom resolver entries', () => {
 
 
 test('new dashboard owns the page title and migrates every legacy header action', () => {
-  assert.match(js, /<h2 id="pageTitle">Network overview<\/h2>/);
-  assert.match(js, /id="modeToggleBtn" onclick="toggleUserMode\(\)"/);
-  assert.match(js, /id="ptResetConfig" onclick="resetConfigWithConfirm\(\)"/);
+  assert.ok(js.includes(String.raw`<h2 id=\"pageTitle\">Network overview</h2>`));
+  assert.ok(js.includes(String.raw`id=\"modeToggleBtn\" onclick=\"toggleUserMode()\"`));
+  assert.ok(js.includes(String.raw`id=\"ptResetConfig\" onclick=\"resetConfigWithConfirm()\"`));
   assert.match(js, /id="ptLogout"/);
   assert.match(js, /header\.remove\(\)/);
   assert.match(html, /document\.getElementById\('pageTitle'\)\.textContent/);
