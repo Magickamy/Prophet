@@ -54,11 +54,11 @@ def main():
     RUNTIME.write_text(runtime, encoding="utf-8")
 
     for path, source in pages:
-        source = re.sub(r'(<html\b[^>]*\blang=)["\'][^"\']*["\']', r'\\1"en"', source, count=1, flags=re.I)
+        source = re.sub(r'(<html\b[^>]*\blang=)["\'][^"\']*["\']', r'\1"en"', source, count=1, flags=re.I)
         if path.name == "index.html" and path.parent.name in ("login", "noADMIN", "noKV"):
             css_tag = '<link rel="stylesheet" href="../admin/auth-theme.css">'
             if "auth-theme.css" not in source:
-                source = re.sub(r"</head\s*>", css_tag + "\\n</head>", source, count=1, flags=re.I)
+                source = re.sub(r"</head\s*>", css_tag + "\n</head>", source, count=1, flags=re.I)
             script_src = "../admin/language-en.js"
         else:
             script_src = "./language-en.js"
