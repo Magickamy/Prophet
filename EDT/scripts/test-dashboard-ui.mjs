@@ -36,10 +36,12 @@ test('dashboard includes browser speed testing, a fallback host and reduced-moti
 
 test('admin JavaScript loader writes a valid script closing tag', () => {
   const loaderAt = html.lastIndexOf("document.write('<script src=");
-  const loaderEnd = html.indexOf('\\n', loaderAt);
+  const loaderEnd = html.indexOf('})();', loaderAt);
   const loader = html.slice(loaderAt, loaderEnd);
-  assert.ok(loader.includes("<\\\\/script>"), 'loader must emit a real script closing tag');
-  assert.ok(!loader.includes("<\\\\\\\\/script>"), 'loader must not emit a literal backslash before the closing tag');
+  const escapedClosingTag = '<' + String.fromCharCode(92) + '/script>';
+  const doubleEscapedClosingTag = '<' + String.fromCharCode(92, 92) + '/script>';
+  assert.ok(loader.includes(escapedClosingTag), 'loader must emit a real script closing tag');
+  assert.ok(!loader.includes(doubleEscapedClosingTag), 'loader must not emit a literal backslash before the closing tag');
 });
 
 test('dashboard stylesheet has balanced braces', () => {
