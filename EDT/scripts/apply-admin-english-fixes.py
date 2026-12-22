@@ -84,7 +84,7 @@ translations.update({
     "返回结果缺少经纬度": "Response is missing coordinates", "SUBAPI 列表": "SUBAPI list",
     "加载预设模板失败:": "Failed to load preset templates:", "✅ 启用状态已保存": "✅ Enabled state saved",
     "探测无结果，退回首选": "No probe result; falling back to preferred option",
-    "\${lines} 行": "\${lines} lines", "行": "lines",
+    "${lines} 行": "${lines} lines", "行": "lines",
     "更新日志尚未加载完成": "Release notes have not finished loading",
     "已自动清洗为纯域名：": "Automatically normalized to hostname:",
     "常用设置已经为你收好": "Common settings are ready",
