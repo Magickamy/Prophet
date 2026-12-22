@@ -6,7 +6,7 @@ function 创建MuxCool管理器({ 发送载荷, 打开TCP }) {
   let 发送链 = Promise.resolve();
   const 发送 = (数据) => {
     发送链 = 发送链.then(() => { if (!已关闭) return 发送载荷(数据); });
-    发送链.catch(() => { 已关闭 = true; });
+    发送链.catch(() => {});
     return 发送链;
   };
   const 组帧 = (id, 状态, 数据 = null) => {
@@ -39,7 +39,7 @@ function 创建MuxCool管理器({ 发送载荷, 打开TCP }) {
     if (!bytes.byteLength || session.closed) return;
     if (session.pendingBytes + bytes.byteLength > 单会话待写上限 || 总待写字节 + bytes.byteLength > 总待写上限) {
       void 关闭会话(session, true);
-      throw new Error("Mux.Cool pending-write limit exceeded");
+      return;
     }
     session.pendingBytes += bytes.byteLength; 总待写字节 += bytes.byteLength;
     session.writeChain = session.writeChain.then(async () => {
@@ -100,10 +100,14 @@ function 创建MuxCool管理器({ 发送载荷, 打开TCP }) {
     if (metadata.byteLength < 4) throw new Error("Mux.Cool metadata is too short");
     const id = (metadata[0] << 8) | metadata[1], status = metadata[2], opt = metadata[3];
     if (opt & 0xfe) throw new Error("Mux.Cool option bits are unsupported");
-    if (status === 1) { 创建会话(id, metadata, payload); return; }
+    if (status === 1) {
+      try { 创建会话(id, metadata, payload); }
+      catch (_) { void 发送(组帧(id, 3)); }
+      return;
+    }
     if (status === 4) return;
     const session = 会话表.get(id);
-    if (!session) throw new Error("Mux.Cool references an unknown session");
+    if (!session) { if (status === 2) void 发送(组帧(id, 3)); return; }
     if (metadata.byteLength !== 4) throw new Error("Mux.Cool TCP metadata has unexpected fields");
     if (status === 2) { if (payload?.byteLength) 安排写入(session, payload); return; }
     if (status === 3) {
