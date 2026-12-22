@@ -70,3 +70,16 @@ test('admin dashboard exposes authenticated runtime DNS resolver controls', () =
   assert.match(js, /data-pt-target/);
   assert.match(js, /key:'dns'/);
 });
+
+
+test('DNS settings offer known providers and custom resolver entries', () => {
+  for (const id of ['ptDnsForwardProvider','ptDnsDohProvider']) assert.match(js, new RegExp('id="' + id + '"'));
+  for (const provider of ['Cloudflare','Google Public DNS','Quad9','OpenDNS','AdGuard','CleanBrowsing','Control D','DNS.SB','Yandex']) {
+    assert.ok(js.includes(provider), 'missing DNS provider preset: ' + provider);
+  }
+  assert.match(js, /value="custom">Custom/);
+  assert.match(js, /function setupDnsProviderPicker/);
+  assert.ok(js.includes("input.addEventListener('input', syncSelection)"), 'custom input must switch the provider picker back to Custom');
+  assert.ok(js.includes('https://dns.google/dns-query'));
+  assert.ok(js.includes('https://dns.quad9.net/dns-query'));
+});
