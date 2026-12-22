@@ -143,7 +143,7 @@ export default {
 			}
 		}
 		let 连接运行时配置 = { ...默认连接参数 };
-		if (env.KV && typeof env.KV.get === 'function') {
+		if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket' && env.KV && typeof env.KV.get === 'function') {
 			try {
 				const raw连接配置 = await env.KV.get('runtime:connection-config');
 				if (raw连接配置) 连接运行时配置 = 规范化连接参数(JSON.parse(raw连接配置));
@@ -3076,6 +3076,7 @@ function 计算上行写入超时(srtt, rttvar, settings = 默认连接参数) {
 }
 
 function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {
+	连接参数 = 规范化连接参数(连接参数);
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
