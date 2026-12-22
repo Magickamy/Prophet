@@ -29761,13 +29761,13 @@
 			// 检查 CF 使用情况并显示模块
 			const cfUsageModule = document.getElementById('cfUsageModule');
 			const cfUsage = currentConfig.CF?.Usage;
-			if (cfUsage && cfUsage.success) {
+			if (cfUsageModule && cfUsage && cfUsage.success) {
 				cfUsageModule.style.display = 'block';
 				cfUsageModule.classList.remove('cf-usage-module');
 				updateCFUsageDisplay(cfUsage);
 				updateCountdown(true);
 				updateCloudflareButtonStates(true);
-			} else {
+			} else if (cfUsageModule) {
 				cfUsageModule.style.display = 'none';
 				cfUsageModule.classList.add('cf-usage-module');
 				updateCloudflareButtonStates(false);
@@ -29880,9 +29880,9 @@
 			// 检查随机路径字段是否存在
 			const randomPathGroup = document.getElementById('randomPathGroup');
 			const randomPathCheckbox = document.getElementById('randomPath');
-			if (randomPathGroup && currentConfig['随机路径'] !== undefined) {
+			if (randomPathGroup && randomPathCheckbox && currentConfig['随机路径'] !== undefined) {
 				randomPathGroup.style.setProperty('display', 'flex', 'important');
-				randomPathCheckbox.checked = currentConfig['随机路径'] || false;
+				setConfigField('randomPath', 'checked', currentConfig['随机路径'] || false);
 			} else if (randomPathGroup) {
 				randomPathGroup.style.setProperty('display', 'none', 'important');
 			}
@@ -29890,9 +29890,9 @@
 			// 检查启用0RTT字段是否存在
 			const enable0RTTGroup = document.getElementById('enable0RTTGroup');
 			const enable0RTTCheckbox = document.getElementById('enable0RTT');
-			if (enable0RTTGroup && currentConfig['启用0RTT'] !== undefined) {
+			if (enable0RTTGroup && enable0RTTCheckbox && currentConfig['启用0RTT'] !== undefined) {
 				enable0RTTGroup.style.setProperty('display', 'flex', 'important');
-				enable0RTTCheckbox.checked = currentConfig['启用0RTT'] || false;
+				setConfigField('enable0RTT', 'checked', currentConfig['启用0RTT'] || false);
 			} else if (enable0RTTGroup) {
 				enable0RTTGroup.style.setProperty('display', 'none', 'important');
 			}
