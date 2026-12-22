@@ -28,7 +28,6 @@ function 创建MuxCool管理器(发送载荷, 打开TCP) {
     if (!session || session.closed) return;
     session.closed = true;
     if (会话表.get(session.id) === session) 会话表.delete(session.id);
-    try { await session.writeChain; } catch (_) {}
     try { session.reader?.cancel?.(); } catch (_) {}
     try { session.writer?.close?.(); } catch (_) {}
     try { session.remote?.close?.(); } catch (_) {}
@@ -46,7 +45,7 @@ function 创建MuxCool管理器(发送载荷, 打开TCP) {
     session.writeChain = session.writeChain.then(async () => {
       await session.ready;
       if (!session.closed) await session.writer.write(bytes);
-    }).catch((error) => { void 关闭会话(session, true); throw error; }).finally(() => {
+    }).catch((error) => { void 关闭会话(session, true); }).finally(() => {
       session.pendingBytes -= bytes.byteLength; 总待写字节 -= bytes.byteLength;
     });
     session.writeChain.catch(() => {});
