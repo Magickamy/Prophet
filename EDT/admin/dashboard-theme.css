@@ -309,3 +309,30 @@ html:not(.dark-mode) .module textarea { background:rgba(255,255,255,.85)!importa
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Runtime DNS settings module */
+#ptDnsSettingsModule .module-content {
+  padding: 22px 24px 24px;
+}
+#ptDnsSettingsModule .form-group small {
+  display: block;
+  margin-top: 7px;
+  color: var(--pt-muted, #8490a5);
+  font-size: 12px;
+  line-height: 1.55;
+}
+#ptDnsSettingsModule .pt-dns-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+#ptDnsSettingsModule #ptDnsStatus {
+  margin-top: 14px;
+}
+@media (max-width: 600px) {
+  #ptDnsSettingsModule .module-content { padding: 16px; }
+  #ptDnsSettingsModule .pt-dns-actions { flex-direction: column; }
+  #ptDnsSettingsModule .pt-dns-actions .btn { width: 100%; }
+}

@@ -22,12 +22,37 @@
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (icons[name] || icons.home) + '</svg>'; }
   function moduleFor(selector) { var node = document.querySelector(selector); return node && node.closest('.module'); }
 
+  // Runtime DNS controls are inserted as a native admin module so the existing
+  // sidebar, collapse behavior and dashboard styling continue to work.
+  var dnsModule = document.createElement('div');
+  dnsModule.className = 'module collapsed';
+  dnsModule.id = 'ptDnsSettingsModule';
+  dnsModule.innerHTML =
+    '<div class="module-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleModule(this);this.setAttribute(\'aria-expanded\',this.parentElement.classList.contains(\'collapsed\')?\'false\':\'true\');">' +
+      '<span class="module-icon" aria-hidden="true">' + svg('network') + '</span>' +
+      '<span class="module-label">DNS resolver settings</span>' +
+      '<svg class="collapse-icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>' +
+    '</div>' +
+    '<div class="module-content" id="ptDnsSettingsContent">' +
+      '<div class="form-group"><label for="ptDnsForward">Client DNS forwarding · DNS_FORWARD_UPSTREAM</label>' +
+        '<input type="text" id="ptDnsForward" inputmode="url" autocomplete="off" spellcheck="false" placeholder="1.1.1.1:53">' +
+        '<small>DNS-over-TCP upstream in host:port format. Example: 1.1.1.1:53.</small></div>' +
+      '<div class="form-group"><label for="ptDnsDoh">Worker resolver · DNS_DOH_URL</label>' +
+        '<input type="url" id="ptDnsDoh" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cloudflare-dns.com/dns-query">' +
+        '<small>HTTPS endpoint supporting RFC 8484 POST with application/dns-message.</small></div>' +
+      '<div class="pt-dns-actions"><button type="button" class="btn btn-primary" id="ptDnsSave">Save DNS settings</button>' +
+        '<button type="button" class="btn btn-secondary" id="ptDnsReset">Use environment defaults</button></div>' +
+      '<p class="pt-disclaimer" id="ptDnsStatus" role="status" aria-live="polite">Loading DNS configuration…</p>' +
+    '</div>';
+  container.appendChild(dnsModule);
+
   var sections = [
     {key:'usage',label:'Usage',tip:'Cloudflare usage',selector:'#cfUsageModule',icon:'usage'},
     {key:'network',label:'Network',tip:'Network details',selector:'#network-module-content',icon:'network'},
     {key:'subscription',label:'Subscriptions',tip:'Subscription links',selector:'#LinkURL',icon:'subscription'},
     {key:'optimize',label:'Optimizer',tip:'Node optimizer',selector:'#preferredSubscriptionModule',icon:'optimize'},
     {key:'settings',label:'Node settings',tip:'Node configuration',selector:'#nodeUUID',icon:'settings'},
+    {key:'dns',label:'DNS settings',tip:'DNS resolvers',selector:'#ptDnsSettingsModule',icon:'network'},
     {key:'security',label:'Security',tip:'ECH security',selector:'#echModule',icon:'shield'},
     {key:'proxy',label:'Proxy',tip:'Proxy settings',selector:'#proxyMode',icon:'proxy'},
     {key:'logs',label:'Activity',tip:'Operation logs',selector:'#logsContainer',icon:'logs'}
@@ -66,6 +91,61 @@
   document.body.appendChild(sidebar);
 
   var $ = function (id) { return document.getElementById(id); };
+  var dnsStatus = $('ptDnsStatus');
+  function setDnsStatus(message, isError) {
+    if (!dnsStatus) return;
+    dnsStatus.textContent = message;
+    dnsStatus.style.color = isError ? '#dc2626' : '';
+  }
+  async function loadDnsSettings() {
+    try {
+      var response = await fetch('/admin/dns-config', { method:'GET', cache:'no-store', credentials:'same-origin' });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      $('ptDnsForward').value = data.forwarding || '';
+      $('ptDnsDoh').value = data.doh || '';
+      setDnsStatus('Loaded from ' +
+        (data.forwardingOverride ? 'KV override' : 'environment/default') + ' · ' +
+        (data.dohOverride ? 'KV override' : 'environment/default') +
+        '. Changes are applied to new requests.', false);
+    } catch (error) {
+      setDnsStatus('Could not load DNS settings: ' + (error.message || error), true);
+    }
+  }
+  async function saveDnsSettings(reset) {
+    var save = $('ptDnsSave'), resetButton = $('ptDnsReset');
+    if (save) save.disabled = true;
+    if (resetButton) resetButton.disabled = true;
+    setDnsStatus(reset ? 'Restoring environment defaults…' : 'Saving DNS settings…', false);
+    try {
+      var response = await fetch('/admin/dns-config', {
+        method:'POST',
+        credentials:'same-origin',
+        cache:'no-store',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          forwarding: reset ? '' : $('ptDnsForward').value.trim(),
+          doh: reset ? '' : $('ptDnsDoh').value.trim()
+        })
+      });
+      var data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      $('ptDnsForward').value = data.forwarding || '';
+      $('ptDnsDoh').value = data.doh || '';
+      setDnsStatus('Saved. Forwarding: ' + (data.forwardingOverride ? 'KV override' : 'environment/default') +
+        ' · Worker DoH: ' + (data.dohOverride ? 'KV override' : 'environment/default') +
+        '. New requests use these settings.', false);
+    } catch (error) {
+      setDnsStatus('Save failed: ' + (error.message || error), true);
+    } finally {
+      if (save) save.disabled = false;
+      if (resetButton) resetButton.disabled = false;
+    }
+  }
+  if ($('ptDnsSave')) $('ptDnsSave').addEventListener('click', function(){ saveDnsSettings(false); });
+  if ($('ptDnsReset')) $('ptDnsReset').addEventListener('click', function(){ saveDnsSettings(true); });
+  loadDnsSettings();
+
   var historyKey = 'prophet.speed.history.v1';
   var testController = null;
   var testRunning = false;

@@ -3,7 +3,7 @@ from pathlib import Path
 
 source = Path("_worker.js").read_text(encoding="utf-8")
 assert "const DNS请求设置 = new WeakMap();" in source
-assert "DNS请求设置.set(request, { forwarding: 解析DNS上游(env.DNS_FORWARD_UPSTREAM), doh: 解析DoH地址(env.DNS_DOH_URL) });" in source
+assert ("DNS请求设置.set(request, { forwarding: 解析DNS上游(env.DNS_FORWARD_UPSTREAM), doh: 解析DoH地址(env.DNS_DOH_URL) });" in source or "DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });" in source)
 assert "const DNS上游 = DNS请求设置.get(request)?.forwarding" in source
 assert source.count("DNS请求设置.get(request)?.doh") >= 5
 assert "url.pathname && url.pathname !== '/'" in source
