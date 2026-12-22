@@ -75,6 +75,8 @@ jobs:
           python3 EDT/scripts/test-admin-dns-settings.py
           python3 EDT/scripts/test-public-doh.py
           node --input-type=module --check < _worker.js
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
           node --test EDT/scripts/test-admin-public-doh.mjs
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
