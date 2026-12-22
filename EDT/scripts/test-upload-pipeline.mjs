@@ -306,3 +306,38 @@ test("adaptive upload timeout follows observed RTT and stays bounded", () => {
   assert.equal(calculate.calculate(1000, 1000, custom), 3000);
   assert.equal(calculate.calculate(10000, 5000, custom), 12000);
 });
+
+// ---- merge size follows write-pipeline capacity (real timers, generous thresholds) ----
+async function feedAndMeasure({ writeMs, concurrency }) {
+  const received = [];
+  const writer = {
+    write(data) {
+      return new Promise(resolve => setTimeout(() => { received.push(Buffer.from(data)); resolve(); }, writeMs));
+    },
+  };
+  const queue = createQueue({ getWriter: () => writer, connectionParameters: { maxConcurrentWrites: concurrency } });
+  const chunks = 120;                       // 8 KiB every ~2 ms = ~4 MB/s
+  for (let i = 0; i < chunks; i++) {
+    queue.写入(new Uint8Array(8192).fill(i % 251 + 1));
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  await queue.等待空();
+  const stats = queue.统计();
+  const all = Buffer.concat(received);
+  let intact = all.length === chunks * 8192;
+  for (let i = 0; intact && i < chunks; i++) intact = all[i * 8192] === i % 251 + 1 && all[i * 8192 + 8191] === i % 251 + 1;
+  return { stats, intact };
+}
+
+test("slow writes that cannot carry the ingress rate merge up to 64 KiB, in order and intact", async () => {
+  const { stats, intact } = await feedAndMeasure({ writeMs: 40, concurrency: 2 });
+  assert.ok(intact, "payload must arrive complete and in FIFO order");
+  assert.ok(stats.maxBatchBytes > 32 * 1024, "expected merged writes above 32 KiB, got " + stats.maxBatchBytes);
+  assert.ok(stats.maxBatchBytes <= 64 * 1024);
+});
+
+test("fast writes keep the existing batch size cap", async () => {
+  const { stats, intact } = await feedAndMeasure({ writeMs: 1, concurrency: 4 });
+  assert.ok(intact, "payload must arrive complete and in FIFO order");
+  assert.ok(stats.maxBatchBytes <= 32 * 1024, "fast writes must not merge beyond the rate-based target, got " + stats.maxBatchBytes);
+});
