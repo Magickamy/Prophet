@@ -11,12 +11,14 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
   const replacements = [
     ["const 上行合包目标字节 = 64 * 1024", `const 上行合包目标字节 = ${batchMax}`],
     ["const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;", `const 合包目标最小字节 = ${batchMin}, 合包目标中间字节 = ${batchMid};`],
-    ["pending.length < 2", `pending.length < ${maxPending}`],
   ];
   for (const [before, after] of replacements) {
     if (!src.includes(before)) throw new Error("benchmark variant anchor missing: " + before);
     src = src.replace(before, after);
   }
+  const concurrencyAnchor = /pending\.length < (?:\d+|连接参数\.maxConcurrentWrites)/;
+  if (!concurrencyAnchor.test(src)) throw new Error("benchmark concurrency anchor missing");
+  src = src.replace(concurrencyAnchor, `pending.length < ${maxPending}`);
   let now = 0, seq = 0;
   const timers = new Map();
   const setTimeout = (fn, ms) => (timers.set(++seq, { at: now + ms, seq, fn }), seq);
@@ -29,7 +31,11 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
     汇总WS延迟(h) { if (!h.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target=Math.ceil(h.count*.95); let n=0,p95=256; const limits=[1,2,4,8,16,32,64,128,256]; for(let i=0;i<h.buckets.length;i++){n+=h.buckets[i];if(n>=target){p95=limits[i];break;}} return { count:h.count, meanMs:h.sum/h.count, maxMs:h.max, p95Ms:p95 }; },
     数据转Uint8Array: v => v, log() {},
   };
+  const connectionConfigSource = src.includes("const 默认连接参数 =")
+    ? cut(src, "const 默认连接参数 =", "\nfunction 创建上行写入队列(") + "\n"
+    : "";
   const create = vm.runInNewContext(
+    connectionConfigSource +
     cut(src, "function 创建Grain收纳器(", "\nfunction 创建上行Grain合包流") + "\n" +
     cut(src, "function 创建上行写入队列(", "\nfunction 创建下行Grain发送器") + "\n创建上行写入队列", context);
   let free = 0, done = 0, bad = 0;
