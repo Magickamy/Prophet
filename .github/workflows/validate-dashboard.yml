@@ -25,9 +25,17 @@ on:
       - "EDT/admin/index.html"
       - "EDT/admin/dashboard-theme.css"
       - "EDT/admin/dashboard-theme.js"
+      - "EDT/admin/auth-theme.css"
+      - "EDT/login/**"
+      - "EDT/noADMIN/**"
+      - "EDT/noKV/**"
+      - "EDT/scripts/build-english-admin.py"
+      - "EDT/scripts/build-english-site.py"
+      - "EDT/scripts/test-english-site.py"
       - "EDT/scripts/test-dashboard-ui.mjs"
       - "EDT/scripts/apply-admin-public-doh.py"
       - "EDT/scripts/test-admin-public-doh.mjs"
+      - ".github/workflows/validate-dashboard.yml"
 
 permissions:
   contents: read
@@ -39,7 +47,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v5
