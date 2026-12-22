@@ -1,7 +1,7 @@
 const { readFileSync, writeFileSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const file = '_worker.js';
-let s = execFileSync('git', ['show', 'origin/main:_worker.js'], { encoding: 'utf8' });
+let s = execFileSync('git', ['show', 'origin/main:_worker.js'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 const helper = readFileSync('EDT/scripts/mux-cool-runtime.fragment.js', 'utf8');
 function replaceOnce(oldText, newText, label) {
   const count = s.split(oldText).length - 1;
