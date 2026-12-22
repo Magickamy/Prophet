@@ -68,7 +68,12 @@ if (!s.includes("pending.length < 连接参数.maxConcurrentWrites")) throw new 
 
 const dnsLoadEnd = "\t\t\t} catch (error) {\n\t\t\t\tconsole.warn('[DNS配置] 无法读取运行时配置，回退环境变量:', error?.message || error);\n\t\t\t}\n\t\t}\n";
 const connLoad = "\t\tlet 连接运行时配置 = { ...默认连接参数 };\n\t\tif (request.headers.get('Upgrade')?.toLowerCase() === 'websocket' && env.KV && typeof env.KV.get === 'function') {\n\t\t\ttry {\n\t\t\t\tconst raw连接配置 = await env.KV.get('runtime:connection-config');\n\t\t\t\tif (raw连接配置) 连接运行时配置 = 规范化连接参数(JSON.parse(raw连接配置));\n\t\t\t} catch (error) {\n\t\t\t\tconsole.warn('[连接配置] 无法读取运行时配置，使用默认参数:', error?.message || error);\n\t\t\t}\n\t\t}\n";
-if (!s.includes("const raw连接配置")) {
+const oldConnLoad = connLoad.replace(
+  "request.headers.get('Upgrade')?.toLowerCase() === 'websocket' && env.KV",
+  "env.KV"
+);
+if (s.includes(oldConnLoad)) s = s.replace(oldConnLoad, connLoad);
+else if (!s.includes(connLoad)) {
   if (!s.includes(dnsLoadEnd)) throw new Error("request config insertion anchor missing");
   s = s.replace(dnsLoadEnd, dnsLoadEnd + connLoad);
 }
