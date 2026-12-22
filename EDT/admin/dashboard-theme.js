@@ -185,7 +185,7 @@
       return response.json();
     }).then(function(result) {
       var addresses = (Array.isArray(result.Answer) ? result.Answer : [])
-        .filter(function(answer){return answer.type === 1 && /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(answer.data);})
+        .filter(function(answer){return answer.type === 1 && /^(?:[0-9]{1,3}\\.){3}\\d{1,3}$/.test(answer.data);})
         .map(function(answer){return answer.data;});
       $('ptDnsIPv4').value = addresses.length ? Array.from(new Set(addresses)).join(', ') : 'No IPv4 A record returned';
     }).catch(function(){ $('ptDnsIPv4').value = 'Could not resolve IPv4 records'; });
