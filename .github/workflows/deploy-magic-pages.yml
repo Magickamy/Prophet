@@ -1,0 +1,103 @@
+name: Deploy Prophet Worker to Cloudflare Pages magic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-magic-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-magic-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout production source
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Apply XHTTP Cloudflare compatibility patch
+        run: python3 EDT/scripts/apply-xhttp-config.py
+
+      - name: Apply configurable DNS upstreams
+        run: |
+          python3 EDT/scripts/apply-dns-config.py
+          python3 EDT/scripts/apply-dns-config.py
+
+      - name: Apply authenticated admin DNS settings
+        run: |
+          python3 EDT/scripts/apply-admin-dns-settings.py
+          python3 EDT/scripts/apply-admin-dns-settings.py
+
+      - name: Apply public DoH endpoint
+        run: |
+          python3 EDT/scripts/apply-public-doh.py
+          python3 EDT/scripts/apply-public-doh.py
+
+      - name: Validate exact Worker package
+        run: |
+          set -euo pipefail
+          python3 EDT/scripts/test-xhttp-config.py
+          python3 EDT/scripts/test-dns-config.py
+          python3 EDT/scripts/test-admin-dns-settings.py
+          python3 EDT/scripts/test-public-doh.py
+          node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-websocket-transport.mjs
+          node --test EDT/scripts/test-upload-pipeline.mjs
+          node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
+          node --test EDT/scripts/test-ws-diagnostics.mjs
+          if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi
+
+      - name: Check Cloudflare deployment credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "Missing repository secret CF_API_TOKEN." >&2; exit 1; }
+          test -n "$CF_ACCOUNT_ID" || { echo "Missing repository secret CF_ACCOUNT_ID." >&2; exit 1; }
+
+      - name: Prepare exact Worker-only Pages package
+        run: |
+          set -euo pipefail
+          mkdir -p cloudflare-deploy
+          cp _worker.js cloudflare-deploy/_worker.js
+          cmp _worker.js cloudflare-deploy/_worker.js
+          sha256sum cloudflare-deploy/_worker.js
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Deploy production Worker to Pages project magic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          wrangler pages deploy ./cloudflare-deploy \
+            --project-name=magic \
+            --branch=main \
+            --commit-dirty=true
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "### Prophet Worker — Cloudflare Pages magic"
+            echo "- Target: production / main"
+            echo "- DoH endpoint: /dns-query"
+            echo "- Package: exact validated _worker.js"
+          } >> "$GITHUB_STEP_SUMMARY"
