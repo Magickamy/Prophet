@@ -20,6 +20,8 @@ on:
       - "EDT/admin/dashboard-theme.css"
       - "EDT/admin/dashboard-theme.js"
       - "EDT/scripts/test-dashboard-ui.mjs"
+      - "EDT/scripts/apply-admin-public-doh.py"
+      - "EDT/scripts/test-admin-public-doh.mjs"
 
 permissions:
   contents: read

@@ -5,7 +5,7 @@ source = path.read_text(encoding="utf-8")
 
 def replace_once(old, new, label):
     global source
-    if new in source and old not in source:
+    if new in source:
         return
     count = source.count(old)
     if count != 1:
