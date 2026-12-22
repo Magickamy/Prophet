@@ -38,23 +38,33 @@ jobs:
           python3 EDT/scripts/apply-admin-public-doh.py
           python3 EDT/scripts/apply-admin-public-doh.py
 
-      - name: Validate dashboard JavaScript
-        run: node --check EDT/admin/dashboard-theme.js
-      - name: Test Prophet dashboard UI
-        run: node --test EDT/scripts/test-dashboard-ui.mjs
+      - name: Build unified English admin assets
+        run: |
+          python3 EDT/scripts/apply-admin-english-fixes.py
+          python3 EDT/scripts/apply-admin-english-fixes.py
 
-      - name: Test public DoH admin controls
-        run: node --test EDT/scripts/test-admin-public-doh.mjs
+      - name: Validate dashboard assets
+        run: |
+          node --check EDT/admin/dashboard-theme.js
+          node --test EDT/scripts/test-dashboard-ui.mjs
+          node --test EDT/scripts/test-admin-public-doh.mjs
+          python3 EDT/scripts/test-admin-english-fixes.py
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
+      - name: Prepare public site assets
+        run: |
+          mkdir -p pages-site
+          cp -a EDT/. pages-site/
+          rm -rf pages-site/scripts
+
       - name: Upload EDT site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./EDT
+          path: ./pages-site
 
       - name: Deploy to GitHub Pages
         id: deployment
