@@ -223,13 +223,13 @@ export default {
 		} else if (管理员密码 && upgradeHeader === 'websocket') {// WebSocket代理
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
 			log(`[WebSocket] 命中请求: ${url.pathname}${url.search}`);
-			return await 处理WS请求(request, userID, url, 反代上下文, env, ctx);
+			return await 处理WS请求(request, userID, url, 反代上下文, env, ctx, 连接运行时配置);
 		} else if (管理员密码 && !访问路径.startsWith('admin/') && 访问路径 !== 'login' && request.method === 'POST') {// gRPC/埃克斯HTTP代理
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
 			const 命中埃克斯HTTP特征 = !!request.headers.get(本机标识头) || !!url.searchParams.get(本机标识键);
 			if (!命中埃克斯HTTP特征 && contentType.startsWith('application/grpc')) {
 				log(`[gRPC] 命中请求: ${url.pathname}${url.search}`);
-				return await 处理gRPC请求(request, userID, 反代上下文);
+				return await 处理gRPC请求(request, userID, 反代上下文, 连接运行时配置);
 			}
 			log(`[埃克斯HTTP] 命中请求: ${url.pathname}${url.search}`);
 			return await 处理埃克斯HTTP请求(request, userID, 反代上下文);
@@ -1251,7 +1251,7 @@ async function 读取埃克斯HTTP首包(reader, token) {
 	return null;
 }
 ///////////////////////////////////////////////////////////////////////gRPC传输数据///////////////////////////////////////////////
-async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
+async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接运行时配置 = 默认连接参数) {
 	if (!request.body) return new Response('Bad Request', { status: 400 });
 	const reader = request.body.getReader();
 	const remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve() };
@@ -1505,9 +1505,6 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 				log(`[gRPC转发] 处理失败: ${err?.message || err}`);
 			} finally {
 				await vlessMuxManager?.close();
-				await vlessMuxManager?.close();
-				await vlessMuxManager?.close();
-				await vlessMuxManager?.close();
 				const 保持木马UDP反代下行 = !转发失败 && isDnsQuery && 判断是否是木马 && 木马UDP上下文.反代地址 && 木马UDP上下文.反代Socket;
 				if (保持木马UDP反代下行) {
 					上行写入队列.清空();
@@ -1570,7 +1567,7 @@ function 解码WS早期数据(header, token) {
 }
 
 ///////////////////////////////////////////////////////////////////////WS传输数据///////////////////////////////////////////////
-async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env = null, ctx = null) {
+async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env = null, ctx = null, 连接运行时配置 = 默认连接参数) {
 	const WS套接字对 = new WebSocketPair();
 	const [clientSock, serverSock] = Object.values(WS套接字对);
 	try { (/** @type {any} */ (serverSock)).accept({ allowHalfOpen: true }) }
@@ -1925,9 +1922,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	const 处理WS入站数据 = async (chunk) => {
 		let 当前块字节 = null;
 		if (vlessMuxManager) { await vlessMuxManager.feed(chunk); return; }
-		if (vlessMuxManager) { await vlessMuxManager.feed(chunk); return; }
-		if (vlessMuxManager) { await vlessMuxManager.feed(chunk); return; }
-		if (vlessMuxManager) { await vlessMuxManager.feed(chunk); return; }
 		if (isDnsQuery) {
 			if (判断是否是木马) return await 转发木马UDP数据(chunk, serverSock, 木马UDP上下文, request);
 			return await forwardataudp(chunk, serverSock, null, request);
@@ -1983,21 +1977,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid 魏烈思 request');
 			const { port, hostname, version, isUDP, rawClientData } = 解析结果;
 			const respHeader = new Uint8Array([version, 0]);
-			if (解析结果.isMux) {
-				await WebSocket发送并等待(serverSock, respHeader);
-				vlessMuxManager = 创建MuxCool管理器({发送载荷: frame => WebSocket发送并等待(serverSock,frame,WS下行统计), 打开TCP: async (host,port) => { const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()}; const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}}; const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true); if(!socket) throw Error('Mux TCP connect failed'); return socket; }});
-				await vlessMuxManager.feed(rawClientData); return;
-			}
-			if (解析结果.isMux) {
-				await WebSocket发送并等待(serverSock, respHeader);
-				vlessMuxManager = 创建MuxCool管理器({发送载荷: frame => WebSocket发送并等待(serverSock,frame,WS下行统计), 打开TCP: async (host,port) => { const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()}; const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}}; const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true); if(!socket) throw Error('Mux TCP connect failed'); return socket; }});
-				await vlessMuxManager.feed(rawClientData); return;
-			}
-			if (解析结果.isMux) {
-				await WebSocket发送并等待(serverSock, respHeader);
-				vlessMuxManager = 创建MuxCool管理器({发送载荷: frame => WebSocket发送并等待(serverSock,frame,WS下行统计), 打开TCP: async (host,port) => { const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()}; const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}}; const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true); if(!socket) throw Error('Mux TCP connect failed'); return socket; }});
-				await vlessMuxManager.feed(rawClientData); return;
-			}
 			if (解析结果.isMux) {
 				await WebSocket发送并等待(serverSock, respHeader);
 				vlessMuxManager = 创建MuxCool管理器({发送载荷: frame => WebSocket发送并等待(serverSock,frame,WS下行统计), 打开TCP: async (host,port) => { const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()}; const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}}; const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true); if(!socket) throw Error('Mux TCP connect failed'); return socket; }});
@@ -2118,9 +2097,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 
 	const 收尾WS显式传输 = () => {
 		if (WS显式传输收尾已入队) return;
-		void vlessMuxManager?.close();
-		void vlessMuxManager?.close();
-		void vlessMuxManager?.close();
 		void vlessMuxManager?.close();
 		WS显式传输收尾已入队 = true;
 		WS显式传输停止接收 = true;
