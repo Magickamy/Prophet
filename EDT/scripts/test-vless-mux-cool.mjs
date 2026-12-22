@@ -23,6 +23,8 @@ const context = {
   },
 };
 const api = vm.runInNewContext(source.slice(start, end) + "\n({ create: 创建MuxCool管理器 })", context);
+const rawCreate = api.create;
+api.create = (connect, send) => rawCreate(send, connect);
 
 function newFrame(id, host, port = 443, payload = new Uint8Array()) {
   const domain = new TextEncoder().encode(host);
