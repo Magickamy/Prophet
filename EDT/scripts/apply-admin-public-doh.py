@@ -76,7 +76,7 @@ replace_once(
     "save public DoH upstream",
 )
 replace_once(
-    "      $('ptDnsDoh').value = data.doh || '';\n      setDnsStatus('Saved. Forwarding: '",
+    "      $('ptDnsDoh').value = data.doh || '';\n      $('ptDnsPublicDoh').value = data.dohUpstream || '';\n      setDnsStatus('Saved. Forwarding: '",
     "      $('ptDnsDoh').value = data.doh || '';\n      $('ptDnsPublicDoh').value = data.dohUpstream || '';\n      renderDohConnection(data);\n      setDnsStatus('Saved. Forwarding: '",
     "save public DoH response",
 )
