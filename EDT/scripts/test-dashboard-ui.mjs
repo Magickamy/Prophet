@@ -34,6 +34,16 @@ test('dashboard includes browser speed testing, a fallback host and reduced-moti
   assert.match(css, /@keyframes\s+ptDraw/);
 });
 
+test('admin JavaScript loader writes a valid script closing tag', () => {
+  const loaderAt = html.lastIndexOf("document.write('<script src=");
+  const loaderEnd = html.indexOf('})();', loaderAt);
+  const loader = html.slice(loaderAt, loaderEnd);
+  const escapedClosingTag = '<' + String.fromCharCode(92) + '/script>';
+  const doubleEscapedClosingTag = '<' + String.fromCharCode(92, 92) + '/script>';
+  assert.ok(loader.includes(escapedClosingTag), 'loader must emit a real script closing tag');
+  assert.ok(!loader.includes(doubleEscapedClosingTag), 'loader must not emit a literal backslash before the closing tag');
+});
+
 test('dashboard stylesheet has balanced braces', () => {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
   let depth = 0;
