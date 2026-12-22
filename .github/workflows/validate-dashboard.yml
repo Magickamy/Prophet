@@ -8,9 +8,12 @@ on:
       - "EDT/admin/index.html"
       - "EDT/admin/dashboard-theme.css"
       - "EDT/admin/dashboard-theme.js"
+      - "EDT/login/index.html"
       - "EDT/scripts/test-dashboard-ui.mjs"
       - "EDT/scripts/apply-admin-public-doh.py"
-      - "EDT/scripts/test-admin-public-doh.mjs"\n      - "EDT/scripts/apply-admin-english-fixes.py"\n      - "EDT/scripts/test-admin-english-fixes.py"\n      - "EDT/login/index.html"\n      - ".github/workflows/validate-dashboard.yml"
+      - "EDT/scripts/test-admin-public-doh.mjs"
+      - "EDT/scripts/apply-admin-english-fixes.py"
+      - "EDT/scripts/test-admin-english-fixes.py"
       - ".github/workflows/validate-dashboard.yml"
   pull_request:
     branches:
@@ -19,9 +22,13 @@ on:
       - "EDT/admin/index.html"
       - "EDT/admin/dashboard-theme.css"
       - "EDT/admin/dashboard-theme.js"
+      - "EDT/login/index.html"
       - "EDT/scripts/test-dashboard-ui.mjs"
       - "EDT/scripts/apply-admin-public-doh.py"
       - "EDT/scripts/test-admin-public-doh.mjs"
+      - "EDT/scripts/apply-admin-english-fixes.py"
+      - "EDT/scripts/test-admin-english-fixes.py"
+      - ".github/workflows/validate-dashboard.yml"
 
 permissions:
   contents: read
