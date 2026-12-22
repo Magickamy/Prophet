@@ -3007,7 +3007,7 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
-function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false }) {
+function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 写入超时毫秒 = 15000 }) {
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
@@ -3135,32 +3135,41 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			} catch (err) {
 				writePromise = Promise.reject(err);
 			}
+			const trackedWrite = writePromise.then(
+				() => {
+					const elapsed = performance.now() - writeStartedAt;
+					if (启用诊断) {
+						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+						记录WS延迟(writeLatency, elapsed);
+					}
+					metrics.writeCount++;
+					metrics.writeDurationMs += elapsed;
+					metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+					return { entry, ok: true };
+				},
+				error => {
+					const elapsed = performance.now() - writeStartedAt;
+					if (启用诊断) {
+						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+						记录WS延迟(writeLatency, elapsed);
+					}
+					metrics.writeCount++;
+					metrics.writeDurationMs += elapsed;
+					metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
+					return { entry, ok: false, error };
+				}
+			);
+			let writeTimeout;
+			const timeout = new Promise(resolve => {
+				writeTimeout = setTimeout(() => resolve({
+					entry,
+					ok: false,
+					error: Object.assign(new Error(名称 + ': remote write stalled for ' + 写入超时毫秒 + 'ms'), { isWriteTimeout: true })
+				}), 写入超时毫秒);
+			});
 			const entry = {
 				item,
-				promise: writePromise.then(
-					() => {
-						const elapsed = performance.now() - writeStartedAt;
-						if (启用诊断) {
-							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-							记录WS延迟(writeLatency, elapsed);
-						}
-						metrics.writeCount++;
-						metrics.writeDurationMs += elapsed;
-						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
-						return { entry, ok: true };
-					},
-					error => {
-						const elapsed = performance.now() - writeStartedAt;
-						if (启用诊断) {
-							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-							记录WS延迟(writeLatency, elapsed);
-						}
-						metrics.writeCount++;
-						metrics.writeDurationMs += elapsed;
-						metrics.maxWriteDurationMs = Math.max(metrics.maxWriteDurationMs, elapsed);
-						return { entry, ok: false, error };
-					}
-				)
+				promise: Promise.race([trackedWrite, timeout]).finally(() => clearTimeout(writeTimeout))
 			};
 			pending.push(entry);
 			metrics.maxPendingWrites = Math.max(metrics.maxPendingWrites, pending.length);
@@ -3212,6 +3221,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				updateActiveCompletions();
 				if (!failedItems.length) continue;
 				const writeError = outcomes.find(outcome => !outcome.ok).error;
+				if (writeError?.isWriteTimeout) throw writeError;
 				if (closed) break;
 				if (failedItems.some(item => !item.allowRetry) || typeof 重试连接 !== 'function') throw writeError;
 
