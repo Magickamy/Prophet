@@ -51,7 +51,8 @@ test('version checker reads the latest Worker source from this repository', () =
 });
 
 test('dashboard interaction script is outside inert HTML templates', () => {
-  const scriptAt = html.lastIndexOf('<script src="/admin/dashboard-theme.js');
+  const scriptMatch = html.match(/<script src="(?:\.\/dashboard-theme\.js|\/admin\/dashboard-theme\.js)[^"]*"/);
+  const scriptAt = scriptMatch ? scriptMatch.index : -1;
   const templateEnd = html.lastIndexOf('</template>');
   const bodyEnd = html.lastIndexOf('</body>');
   assert.ok(scriptAt > templateEnd, 'dashboard script must be outside inert templates');
