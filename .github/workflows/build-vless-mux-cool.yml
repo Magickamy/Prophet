@@ -2,12 +2,13 @@ name: Build VLESS Mux.Cool TCP
 on:
   push:
     branches: [feat/vless-mux-cool]
+    paths-ignore:
+      - '_worker.js'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   patch-and-test:
-    if: ${{ github.ref == 'refs/heads/feat/vless-mux-cool' && !startsWith(github.event.head_commit.message, 'feat: add TCP-only VLESS Mux.Cool support') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
