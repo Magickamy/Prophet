@@ -220,7 +220,7 @@
       $('ptDnsDoh').value = data.doh || '';
       $('ptDnsPublicDoh').value = data.dohUpstream || '';
       renderDohConnection(data);
-      setDnsStatus('Loaded from '
+      setDnsStatus('Loaded from ' +
         (data.forwardingOverride ? 'KV override' : 'environment/default') + ' · ' +
         (data.dohOverride ? 'KV override' : 'environment/default') + ' · Public DoH: ' +
         (data.dohUpstreamOverride ? 'KV override' : 'environment/default') +
