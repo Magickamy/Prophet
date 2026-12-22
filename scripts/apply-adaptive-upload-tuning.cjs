@@ -1,82 +1,114 @@
 const fs = require("node:fs");
 const workerPath = "_worker.js";
-const testPath = "EDT/scripts/test-upload-pipeline.mjs";
-let worker = fs.readFileSync(workerPath, "utf8");
-let tests = fs.readFileSync(testPath, "utf8");
+let s = fs.readFileSync(workerPath, "utf8");
 
-const helper = "function 计算上行写入超时(srtt, rttvar, fallback = 15000) {\n\tconst minimum = Math.min(5000, Math.max(1, Number(fallback) || 15000));\n\tif (!(Number(srtt) > 0)) return Math.max(minimum, Number(fallback) || 15000);\n\tconst estimate = Math.ceil(Number(srtt) + Math.max(100, 4 * Math.max(0, Number(rttvar) || 0)));\n\treturn Math.min(30000, Math.max(minimum, estimate));\n}\n\n";
-if (!worker.includes("function 计算上行写入超时(")) {
-  const marker = "function 创建上行写入队列(";
-  if (!worker.includes(marker)) throw new Error("Upload queue function not found");
-  worker = worker.replace(marker, helper + marker);
+const oldHelper = `function 计算上行写入超时(srtt, rttvar, fallback = 15000) {
+\tconst minimum = Math.min(5000, Math.max(1, Number(fallback) || 15000));
+\tif (!(Number(srtt) > 0)) return Math.max(minimum, Number(fallback) || 15000);
+\tconst estimate = Math.ceil(Number(srtt) + Math.max(100, 4 * Math.max(0, Number(rttvar) || 0)));
+\treturn Math.min(30000, Math.max(minimum, estimate));
+}`;
+const newHelper = `const 默认连接参数 = Object.freeze({
+\tmaxConcurrentWrites: 4, initialTimeoutMs: 15000, minTimeoutMs: 5000,
+\tmaxTimeoutMs: 30000, rttMultiplier: 4, jitterFloorMs: 100,
+\trttSmoothing: 0.125, jitterSmoothing: 0.25
+});
+function 规范化连接参数(input = {}) {
+\tconst number = (key, fallback, min, max, integer = false) => {
+\t\tconst value = Number(input?.[key]);
+\t\tconst safe = Number.isFinite(value) ? value : fallback;
+\t\tconst bounded = Math.min(max, Math.max(min, safe));
+\t\treturn integer ? Math.round(bounded) : bounded;
+\t};
+\tconst minTimeoutMs = number('minTimeoutMs', 默认连接参数.minTimeoutMs, 250, 30000, true);
+\tconst maxTimeoutMs = number('maxTimeoutMs', 默认连接参数.maxTimeoutMs, minTimeoutMs, 60000, true);
+\treturn {
+\t\tmaxConcurrentWrites: number('maxConcurrentWrites', 默认连接参数.maxConcurrentWrites, 1, 8, true),
+\t\tminTimeoutMs, maxTimeoutMs,
+\t\tinitialTimeoutMs: number('initialTimeoutMs', 默认连接参数.initialTimeoutMs, minTimeoutMs, maxTimeoutMs, true),
+\t\trttMultiplier: number('rttMultiplier', 默认连接参数.rttMultiplier, 1, 8),
+\t\tjitterFloorMs: number('jitterFloorMs', 默认连接参数.jitterFloorMs, 10, 2000, true),
+\t\trttSmoothing: number('rttSmoothing', 默认连接参数.rttSmoothing, 0.01, 0.5),
+\t\tjitterSmoothing: number('jitterSmoothing', 默认连接参数.jitterSmoothing, 0.01, 0.5)
+\t};
 }
-
-const estimatorMarker = "\tconst writeLatency = 启用诊断 ? 创建WS延迟直方图() : null;";
-if (!worker.includes(estimatorMarker)) throw new Error("Write latency estimator insertion point not found");
-if (!worker.includes("let 写入往返估计 = null, 写入抖动估计 = 0;")) {
-  worker = worker.replace(estimatorMarker, estimatorMarker + "\n\tlet 写入往返估计 = null, 写入抖动估计 = 0;");
+function 计算上行写入超时(srtt, rttvar, settings = 默认连接参数) {
+\tconst config = 规范化连接参数(settings);
+\tif (!(Number(srtt) > 0)) return config.initialTimeoutMs;
+\tconst estimate = Math.ceil(Number(srtt) + Math.max(config.jitterFloorMs, config.rttMultiplier * Math.max(0, Number(rttvar) || 0)));
+\treturn Math.min(config.maxTimeoutMs, Math.max(config.minTimeoutMs, estimate));
+}`;
+if (!s.includes(newHelper)) {
+  if (!s.includes(oldHelper)) throw new Error("adaptive timeout helper anchor missing");
+  s = s.replace(oldHelper, newHelper);
 }
+s = s.replace(
+  "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 写入超时毫秒 = 15000 }) {",
+  "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {"
+);
+s = s.replace(
+  "写入抖动估计 = 0.75 * 写入抖动估计 + 0.25 * Math.abs(写入往返估计 - elapsed);\n\t\t\t\t\t\t写入往返估计 = 0.875 * 写入往返估计 + 0.125 * elapsed;",
+  "写入抖动估计 = (1 - 连接参数.jitterSmoothing) * 写入抖动估计 + 连接参数.jitterSmoothing * Math.abs(写入往返估计 - elapsed);\n\t\t\t\t\t\t写入往返估计 = (1 - 连接参数.rttSmoothing) * 写入往返估计 + 连接参数.rttSmoothing * elapsed;"
+);
+s = s.replace(
+  "const 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 写入超时毫秒);",
+  "const 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 连接参数);"
+);
+s = s.replace(
+  "while (pending.length < 4 && !grain.为空 && !closed) {",
+  "while (pending.length < 连接参数.maxConcurrentWrites && !grain.为空 && !closed) {"
+);
+if (!s.includes("pending.length < 连接参数.maxConcurrentWrites")) throw new Error("dynamic concurrency replacement failed");
 
-const successMarker = "\t\t\t\t() => {\n\t\t\t\t\tconst elapsed = performance.now() - writeStartedAt;";
-const successReplacement = successMarker + "\n\t\t\t\t\tif (写入往返估计 === null) {\n\t\t\t\t\t\t写入往返估计 = elapsed;\n\t\t\t\t\t\t写入抖动估计 = elapsed / 2;\n\t\t\t\t\t} else {\n\t\t\t\t\t\t写入抖动估计 = 0.75 * 写入抖动估计 + 0.25 * Math.abs(写入往返估计 - elapsed);\n\t\t\t\t\t\t写入往返估计 = 0.875 * 写入往返估计 + 0.125 * elapsed;\n\t\t\t\t\t}";
-if (!worker.includes(successReplacement)) {
-  if (!worker.includes(successMarker)) throw new Error("Successful write estimator insertion point not found");
-  worker = worker.replace(successMarker, successReplacement);
+const dnsLoadEnd = "\t\t\t} catch (error) {\n\t\t\t\tconsole.warn('[DNS配置] 无法读取运行时配置，回退环境变量:', error?.message || error);\n\t\t\t}\n\t\t}\n";
+const connLoad = "\t\tlet 连接运行时配置 = { ...默认连接参数 };\n\t\tif (env.KV && typeof env.KV.get === 'function') {\n\t\t\ttry {\n\t\t\t\tconst raw连接配置 = await env.KV.get('runtime:connection-config');\n\t\t\t\tif (raw连接配置) 连接运行时配置 = 规范化连接参数(JSON.parse(raw连接配置));\n\t\t\t} catch (error) {\n\t\t\t\tconsole.warn('[连接配置] 无法读取运行时配置，使用默认参数:', error?.message || error);\n\t\t\t}\n\t\t}\n";
+if (!s.includes("const raw连接配置")) {
+  if (!s.includes(dnsLoadEnd)) throw new Error("request config insertion anchor missing");
+  s = s.replace(dnsLoadEnd, dnsLoadEnd + connLoad);
 }
-
-const entryMarker = "const trackedWrite = writePromise.then(";
-if (!worker.includes("const entry = { item, promise: null };")) {
-  if (!worker.includes(entryMarker)) throw new Error("Write entry insertion point not found");
-  worker = worker.replace(entryMarker, "const entry = { item, promise: null };\n\t\t\t" + entryMarker);
+const routeMarker = "\t\t\t\t\tif (访问路径 === 'admin/dns-config') {";
+const route = `\t\t\t\t\tif (访问路径 === 'admin/connection-config') {
+\t\t\t\t\t\tconst headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
+\t\t\t\t\t\tif (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
+\t\t\t\t\t\tconst readConfig = async () => {
+\t\t\t\t\t\t\tconst raw = await env.KV.get('runtime:connection-config');
+\t\t\t\t\t\t\treturn { ...规范化连接参数(raw ? JSON.parse(raw) : {}), override: !!raw };
+\t\t\t\t\t\t};
+\t\t\t\t\t\tif (request.method === 'GET') {
+\t\t\t\t\t\t\ttry { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); }
+\t\t\t\t\t\t\tcatch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers }); }
+\t\t\t\t\t\t}
+\t\t\t\t\t\tif (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405, headers: { ...headers, 'Allow': 'GET, POST' } });
+\t\t\t\t\t\ttry {
+\t\t\t\t\t\t\tconst body = await request.json();
+\t\t\t\t\t\t\tif (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
+\t\t\t\t\t\t\tif (body.reset === true) {
+\t\t\t\t\t\t\t\tif (typeof env.KV.delete === 'function') await env.KV.delete('runtime:connection-config');
+\t\t\t\t\t\t\t\telse await env.KV.put('runtime:connection-config', JSON.stringify({}));
+\t\t\t\t\t\t\t\treturn new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
+\t\t\t\t\t\t\t}
+\t\t\t\t\t\t\tconst config = 规范化连接参数(body);
+\t\t\t\t\t\t\tawait env.KV.put('runtime:connection-config', JSON.stringify({ ...config, updatedAt: Date.now() }));
+\t\t\t\t\t\t\treturn new Response(JSON.stringify({ success: true, ...config, override: true }), { status: 200, headers });
+\t\t\t\t\t\t} catch (error) {
+\t\t\t\t\t\t\treturn new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers });
+\t\t\t\t\t\t}
+\t\t\t\t\t} else if (访问路径 === 'admin/dns-config') {`;
+if (!s.includes("admin/connection-config")) {
+  if (!s.includes(routeMarker)) throw new Error("admin route anchor missing");
+  s = s.replace(routeMarker, route);
 }
-const oldEntry = "const entry = {\n\t\t\t\titem,\n\t\t\t\tpromise: Promise.race([trackedWrite, timeout]).finally(() => clearTimeout(writeTimeout))\n\t\t\t};";
-const newEntry = "entry.promise = Promise.race([trackedWrite, timeout]).finally(() => clearTimeout(writeTimeout));";
-if (worker.includes(oldEntry)) worker = worker.replace(oldEntry, newEntry);
-
-const timeoutMarker = "\t\t\tlet writeTimeout;\n\t\t\tconst timeout = new Promise(resolve => {\n\t\t\t\twriteTimeout = setTimeout(() => resolve({\n\t\t\t\t\tentry,\n\t\t\t\t\tok: false,\n\t\t\t\t\terror: Object.assign(new Error(名称 + ': remote write stalled for ' + 写入超时毫秒 + 'ms'), { isWriteTimeout: true })\n\t\t\t\t}), 写入超时毫秒);\n\t\t\t});";
-const timeoutReplacement = "\t\t\tconst 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 写入超时毫秒);\n" + timeoutMarker.replace("\t\t\tlet writeTimeout;\n", "").replace("写入超时毫秒 + 'ms'", "当前写入超时 + 'ms'").replace("}), 写入超时毫秒);", "}), 当前写入超时);");
-if (!worker.includes(timeoutReplacement)) {
-  if (!worker.includes(timeoutMarker)) throw new Error("Write timeout block not found");
-  worker = worker.replace(timeoutMarker, timeoutReplacement);
+const grpc = "\t\t\t\t名称: 'gRPC上行'\n\t\t\t});";
+const grpcNew = "\t\t\t\t名称: 'gRPC上行',\n\t\t\t\t连接参数: 连接运行时配置\n\t\t\t});";
+if (!s.includes("连接参数: 连接运行时配置")) {
+  if (!s.includes(grpc)) throw new Error("gRPC queue call anchor missing");
+  s = s.replace(grpc, grpcNew);
 }
-
-const oldWindow = "while (pending.length < 2 && !grain.为空 && !closed)";
-if (worker.includes(oldWindow)) worker = worker.replace(oldWindow, "while (pending.length < 4 && !grain.为空 && !closed)");
-else if (!worker.includes("while (pending.length < 4 && !grain.为空 && !closed)")) throw new Error("Upload write window not found");
-
-if (!tests.includes("assert.equal(maxActive, 4);")) {
-  tests = tests.replace("limits the upload pipeline to two outstanding writes", "limits the upload pipeline to four outstanding writes");
-  tests = tests.replace("for (let id = 1; id <= 5; id++) queue.写入(chunk(id));", "for (let id = 1; id <= 8; id++) queue.写入(chunk(id));");
-  tests = tests.replace("assert.deepEqual(started, [1, 2, 3, 4, 5]);", "assert.deepEqual(started, [1, 2, 3, 4, 5, 6, 7, 8]);");
-  tests = tests.replace("assert.equal(maxActive, 2);", "assert.equal(maxActive, 4);");
-  tests = tests.replace("assert.equal(stats.queuedChunks, 5);", "assert.equal(stats.queuedChunks, 8);");
-  tests = tests.replace("assert.equal(stats.queuedBytes, 5 * 64 * 1024);", "assert.equal(stats.queuedBytes, 8 * 64 * 1024);");
-  tests = tests.replace("assert.equal(stats.batches, 5);", "assert.equal(stats.batches, 8);");
-  tests = tests.replace("assert.equal(stats.writeCount, 5);", "assert.equal(stats.writeCount, 8);");
-  tests = tests.replace("assert.equal(stats.maxPendingWrites, 2);", "assert.equal(stats.maxPendingWrites, 4);");
-  tests = tests.replace("assert.equal(stats.writeLatency.count, 5);", "assert.equal(stats.writeLatency.count, 8);");
+const ws = "\t\t名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印\n\t});";
+const wsNew = "\t\t名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印,\n\t\t连接参数: 连接运行时配置\n\t});";
+if (!s.includes("连接参数: 连接运行时配置") || !s.includes("名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印,\n\t\t连接参数: 连接运行时配置")) {
+  if (!s.includes(ws)) throw new Error("WS queue call anchor missing");
+  s = s.replace(ws, wsNew);
 }
-if (!tests.includes("adaptive upload timeout follows observed RTT")) {
-  tests += "\n\ntest(\"adaptive upload timeout follows observed RTT and stays bounded\", () => {\n  const source = extractFunction(\"function 计算上行写入超时(\", \"\\nfunction 创建上行写入队列(\");\n  const calculate = vm.runInNewContext(source + \"\\n计算上行写入超时\", { Math });\n  assert.equal(calculate(null, 0, 15000), 15000);\n  assert.equal(calculate(120, 60, 15000), 5000);\n  assert.equal(calculate(6000, 3000, 15000), 18000);\n  assert.equal(calculate(20000, 10000, 15000), 30000);\n});\n";
-}
-
-
-if (!tests.includes("const timeoutSource = extractFunction(")) {
-  const oldFactory = '  const factory = vm.runInNewContext(\n    grainSource + "\\n" + queueSource + "\\n({ create: 创建上行写入队列 })",\n    context\n  );';
-  const newFactory = [
-    '  const timeoutSource = extractFunction(',
-    '    "function 计算上行写入超时(",',
-    '    "\\nfunction 创建上行写入队列("',
-    '  );',
-    '  const factory = vm.runInNewContext(',
-    '    timeoutSource + "\\n" + grainSource + "\\n" + queueSource + "\\n({ create: 创建上行写入队列 })",',
-    '    context',
-    '  );'
-  ].join("\n");
-  if (!tests.includes(oldFactory)) throw new Error("Upload test factory not found");
-  tests = tests.replace(oldFactory, newFactory);
-}
-
-fs.writeFileSync(workerPath, worker);
-fs.writeFileSync(testPath, tests);
-console.log("Applied adaptive write timeout and four in-flight upload writes.");
+fs.writeFileSync(workerPath, s);
+console.log("Applied admin-managed connection parameters to the Worker.");
