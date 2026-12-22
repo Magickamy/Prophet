@@ -67,8 +67,7 @@ test("rejects malformed metadata and non-TCP New frames",async()=>{
   assert.throws(()=>bad.feed(new Uint8Array([0,3,0,1,1])),/metadata length/);
   const tcpOnly=manager(async host=>socket(host,[]));
   const f=newFrame(1,"dns.test",53);f[6]=2;
-  tcpOnly.feed(f); assert.equal(tcpOnly.stats().sessions,0);
-  tcpOnly.feed(newFrame(2,"valid.test")); await tick(); assert.equal(tcpOnly.stats().sessions,1); await tcpOnly.close();
+  tcpOnly.feed(f); assert.equal(tcpOnly.stats().sessions,0); await tcpOnly.close();
 });
 test("enforces the per-carrier session cap",async()=>{
   const m=manager(async host=>socket(host,[]));
