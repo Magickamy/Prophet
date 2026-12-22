@@ -26,6 +26,8 @@ on:
       - "EDT/scripts/test-xhttp-config.py"
       - "EDT/scripts/apply-dns-config.py"
       - "EDT/scripts/test-dns-config.py"
+      - "EDT/scripts/apply-admin-dns-settings.py"
+      - "EDT/scripts/test-admin-dns-settings.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -123,6 +125,12 @@ jobs:
         run: python3 EDT/scripts/apply-dns-config.py
       - name: Verify configurable DNS patch idempotency
         run: python3 EDT/scripts/apply-dns-config.py
+      - name: Apply authenticated admin DNS settings
+        run: python3 EDT/scripts/apply-admin-dns-settings.py
+      - name: Verify admin DNS patch idempotency
+        run: python3 EDT/scripts/apply-admin-dns-settings.py
+      - name: Test admin DNS runtime configuration
+        run: python3 EDT/scripts/test-admin-dns-settings.py
       - name: Test XHTTP config and streaming invariants
         run: python3 EDT/scripts/test-xhttp-config.py
       - name: Test configurable DNS upstreams
