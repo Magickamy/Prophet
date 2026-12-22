@@ -86,6 +86,10 @@ def main():
     dictionary.update(MANUAL_TRANSLATIONS)
     pending = [phrase for phrase in phrases if phrase not in dictionary]
     batches = list(builder.make_batches(pending))
+    print("PENDING_TRANSLATIONS_BEGIN", flush=True)
+    for phrase in pending:
+        print("PENDING: " + phrase, flush=True)
+    print("PENDING_TRANSLATIONS_END", flush=True)
     print(f"Pages: {len(pages)}; visible phrases: {len(phrases)}; cached: {len(phrases)-len(pending)}; pending: {len(pending)}; batches: {len(batches)}", flush=True)
 
     for index, batch in enumerate(batches, 1):
