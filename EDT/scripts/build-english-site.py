@@ -76,7 +76,11 @@ MANUAL_TRANSLATIONS = {
     "请求失败，请重试": "Request failed. Please try again.",
     "保存成功": "Saved successfully",
     "保存失败": "Save failed",
-    "加载失败，请重试": "Failed to load. Please try again."
+    "加载失败，请重试": "Failed to load. Please try again.",
+    "，保存配置后即可生效。": ", then save the configuration to apply it.",
+    "」类型的工具": " tool type",
+    "😕 没有「": "😕 No “",
+    "功能，这是": "This feature is "
 }
 
 def main():
@@ -86,10 +90,6 @@ def main():
     dictionary.update(MANUAL_TRANSLATIONS)
     pending = [phrase for phrase in phrases if phrase not in dictionary]
     batches = list(builder.make_batches(pending))
-    print("PENDING_TRANSLATIONS_BEGIN", flush=True)
-    for phrase in pending:
-        print("PENDING: " + phrase, flush=True)
-    print("PENDING_TRANSLATIONS_END", flush=True)
     print(f"Pages: {len(pages)}; visible phrases: {len(phrases)}; cached: {len(phrases)-len(pending)}; pending: {len(pending)}; batches: {len(batches)}", flush=True)
 
     for index, batch in enumerate(batches, 1):
