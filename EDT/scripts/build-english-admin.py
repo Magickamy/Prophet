@@ -91,7 +91,7 @@ def extract(source):
                     fragment_parser.feed(raw)
                     values.update(fragment_parser.values)
 
-                raw = raw.replace(r"\u003c", "<").replace(r"\u003e", ">").replace(r"\u0026", "&").replace(r"\\"",""")
+                raw = raw.replace(r"\u003c", "<").replace(r"\u003e", ">").replace(r"\u0026", "&").replace(r'\"', '"')
                 if "<" in raw or ">" in raw:
                     # Extract visible fragments and user-facing attributes from generated HTML.
                     fragment_parser = VisibleText()
