@@ -63,8 +63,8 @@ test('version checker reads the latest Worker source from this repository', () =
 test('dashboard assets resolve correctly on GitHub Pages and the Cloudflare Worker domain', () => {
   assert.match(html, /__prophetAdminAssetBase/);
   assert.match(html, /path\.indexOf\('\/Prophet\/'\) === 0/);
-  assert.match(html, /dashboard-theme\.css\?v=10/);
-  assert.match(html, /dashboard-theme\.js\?v=10/);
+  assert.match(html, /dashboard-theme\.css\?v=11/);
+  assert.match(html, /dashboard-theme\.js\?v=11/);
   assert.doesNotMatch(html, /(?:\.\.\/admin|\.\/dashboard-theme)\.?(?:css|js)/);
   const scriptAt = html.lastIndexOf('__prophetAdminAssetBase ||');
   const templateEnd = html.lastIndexOf('</template>');
