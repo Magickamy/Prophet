@@ -46,7 +46,7 @@ function createQueue(options) {
     log() {},
   };
   const timeoutSource = extractFunction(
-    "function 计算上行写入超时(",
+    "const 默认连接参数 =",
     "\nfunction 创建上行写入队列("
   );
   const factory = vm.runInNewContext(
@@ -61,7 +61,7 @@ function createQueue(options) {
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
     启用诊断: options.diagnostics === true,
-    写入超时毫秒: options.writeTimeoutMs ?? 15000,
+    连接参数: options.connectionParameters,
   });
 }
 
@@ -295,10 +295,14 @@ test("closes a stalled upload instead of waiting forever or replaying uncertain 
 
 
 test("adaptive upload timeout follows observed RTT and stays bounded", () => {
-  const source = extractFunction("function 计算上行写入超时(", "\nfunction 创建上行写入队列(");
-  const calculate = vm.runInNewContext(source + "\n计算上行写入超时", { Math });
-  assert.equal(calculate(null, 0, 15000), 15000);
-  assert.equal(calculate(120, 60, 15000), 5000);
-  assert.equal(calculate(6000, 3000, 15000), 18000);
-  assert.equal(calculate(20000, 10000, 15000), 30000);
+  const source = extractFunction("const 默认连接参数 =", "\nfunction 创建上行写入队列(");
+  const calculate = vm.runInNewContext(source + "\n({ calculate: 计算上行写入超时, normalize: 规范化连接参数 })", { Math });
+  assert.equal(calculate.calculate(null, 0), 15000);
+  assert.equal(calculate.calculate(120, 60), 5000);
+  assert.equal(calculate.calculate(6000, 3000), 18000);
+  assert.equal(calculate.calculate(20000, 10000), 30000);
+  const custom = calculate.normalize({ minTimeoutMs: 2000, initialTimeoutMs: 7000, maxTimeoutMs: 12000, rttMultiplier: 2, jitterFloorMs: 50 });
+  assert.equal(calculate.calculate(null, 0, custom), 7000);
+  assert.equal(calculate.calculate(1000, 1000, custom), 3000);
+  assert.equal(calculate.calculate(10000, 5000, custom), 12000);
 });
