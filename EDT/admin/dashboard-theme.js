@@ -47,6 +47,12 @@
         '<select id="ptDnsPublicDohProvider" aria-label="Public DoH upstream provider"><option value="custom">Custom</option></select>' +
         '<input type="url" id="ptDnsPublicDoh" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cloudflare-dns.com/dns-query">' +
         '<small>Upstream used by the public /dns-query endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+      '<div class="pt-doh-connection"><div class="pt-doh-heading">Public DoH connection</div>' +
+        '<div class="form-group"><label for="ptDnsEndpoint">Randomized DoH URL</label><input type="url" id="ptDnsEndpoint" readonly spellcheck="false" placeholder="Generated on first admin load"></div>' +
+        '<div class="form-group"><label for="ptDnsIPv4">Cloudflare Anycast IPv4</label><input type="text" id="ptDnsIPv4" readonly spellcheck="false" placeholder="Resolving…"></div>' +
+        '<div class="form-group"><label for="ptDnsTLS">TLS / SNI</label><input type="text" id="ptDnsTLS" readonly spellcheck="false" value="HTTPS · TLS · Port 443"></div>' +
+        '<small>Uses HTTPS on port 443. The displayed IPv4 addresses are shared Cloudflare Anycast edges, not dedicated Worker IPs.</small>' +
+        '<button type="button" class="btn btn-secondary" id="ptDnsRotatePath">Rotate randomized path</button></div>' +
       '<div class="pt-dns-actions"><button type="button" class="btn btn-primary" id="ptDnsSave">Save DNS settings</button>' +
         '<button type="button" class="btn btn-secondary" id="ptDnsReset">Use environment defaults</button></div>' +
       '<p class="pt-disclaimer" id="ptDnsStatus" role="status" aria-live="polite">Loading DNS configuration…</p>' +
@@ -166,6 +172,41 @@
     dnsStatus.textContent = message;
     dnsStatus.style.color = isError ? '#dc2626' : '';
   }
+  function renderDohConnection(data) {
+    var host = location.hostname;
+    var path = String(data.publicDohPath || '');
+    $('ptDnsEndpoint').value = path ? location.origin + '/' + path : '';
+    $('ptDnsTLS').value = 'HTTPS · TLS · SNI/Host: ' + host + ' · Port: 443';
+    $('ptDnsIPv4').value = 'Resolving…';
+    fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(host) + '&type=A', {
+      method:'GET', cache:'no-store', headers:{'Accept':'application/dns-json'}
+    }).then(function(response) {
+      if (!response.ok) throw new Error('DNS lookup HTTP ' + response.status);
+      return response.json();
+    }).then(function(result) {
+      var addresses = (Array.isArray(result.Answer) ? result.Answer : [])
+        .filter(function(answer){return answer.type === 1 && /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(answer.data);})
+        .map(function(answer){return answer.data;});
+      $('ptDnsIPv4').value = addresses.length ? Array.from(new Set(addresses)).join(', ') : 'No IPv4 A record returned';
+    }).catch(function(){ $('ptDnsIPv4').value = 'Could not resolve IPv4 records'; });
+  }
+  async function rotatePublicDohPath() {
+    var button = $('ptDnsRotatePath');
+    if (button) button.disabled = true;
+    setDnsStatus('Generating a new randomized path…', false);
+    try {
+      var response = await fetch('/admin/dns-config', {
+        method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({rotatePublicPath:true})
+      });
+      var data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      renderDohConnection(data);
+      setDnsStatus('Path rotated. Edge locations may need a short time to receive the new KV value.', false);
+    } catch (error) {
+      setDnsStatus('Path rotation failed: ' + (error.message || error), true);
+    } finally { if (button) button.disabled = false; }
+  }
   async function loadDnsSettings() {
     try {
       var response = await fetch('/admin/dns-config', { method:'GET', cache:'no-store', credentials:'same-origin' });
@@ -174,7 +215,8 @@
       $('ptDnsForward').value = data.forwarding || '';
       $('ptDnsDoh').value = data.doh || '';
       $('ptDnsPublicDoh').value = data.dohUpstream || '';
-      setDnsStatus('Loaded from ' +
+      renderDohConnection(data);
+      setDnsStatus('Loaded from '
         (data.forwardingOverride ? 'KV override' : 'environment/default') + ' · ' +
         (data.dohOverride ? 'KV override' : 'environment/default') + ' · Public DoH: ' +
         (data.dohUpstreamOverride ? 'KV override' : 'environment/default') +
@@ -216,6 +258,7 @@
       if (resetButton) resetButton.disabled = false;
     }
   }
+  if ($('ptDnsRotatePath')) $('ptDnsRotatePath').addEventListener('click', rotatePublicDohPath);
   if ($('ptDnsSave')) $('ptDnsSave').addEventListener('click', function(){ saveDnsSettings(false); });
   if ($('ptDnsReset')) $('ptDnsReset').addEventListener('click', function(){ saveDnsSettings(true); });
   loadDnsSettings();
