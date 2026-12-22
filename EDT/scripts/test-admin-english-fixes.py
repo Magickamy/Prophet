@@ -11,7 +11,7 @@ source = path.read_text(encoding="utf-8")
 match = re.search(r'<script type="application/json" id="edt-en-dictionary">(.*?)</script>', source, re.S)
 assert match, "English dictionary missing"
 dictionary = json.loads(match.group(1))
-assert re.search(r'<html\\b[^>]*lang="en"', source), "Admin document must declare English"
+assert '<html lang="en">' in source, "Admin document must declare English"
 required = {
     "🐣 我是小白！我想简单点！": "🐣 Simple mode",
     "边缘函数 / 代理": "Edge function / Proxy",
