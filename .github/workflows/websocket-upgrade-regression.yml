@@ -1,0 +1,33 @@
+name: WebSocket upgrade regression
+on:
+  pull_request:
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-websocket-upgrade.mjs"
+      - ".github/workflows/websocket-upgrade-regression.yml"
+  push:
+    branches: [main]
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-websocket-upgrade.mjs"
+      - ".github/workflows/websocket-upgrade-regression.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  websocket-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Worker syntax
+        run: node --check _worker.js
+      - name: WebSocket upgrade and VLESS parser regression
+        run: node --test EDT/scripts/test-websocket-upgrade.mjs
+      - name: Mux and upload regressions
+        run: |
+          node --test EDT/scripts/test-vless-mux-cool.mjs
+          node --test EDT/scripts/test-upload-pipeline.mjs
