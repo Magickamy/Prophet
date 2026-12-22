@@ -32,7 +32,7 @@ test("Pages WebSocket handler returns 101 before any client frame", async () => 
     Uint8Array, ArrayBuffer, Promise, Map, Date, URL, URLSearchParams, Math,
     WS诊断日志打印: false,
     创建上行写入队列: () => ({
-      写入: async () => false, 统计: () => ({}), 清空() {}, 等待空: async () {},
+      写入: async () => false, 统计: () => ({}), 清空: () => undefined, 等待空: async () {},
     }),
     closeSocketQuietly() {},
     数据转Uint8Array(v) { return v instanceof Uint8Array ? v : new Uint8Array(v); },
