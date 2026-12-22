@@ -83,3 +83,20 @@ test('DNS settings offer known providers and custom resolver entries', () => {
   assert.ok(js.includes('https://dns.google/dns-query'));
   assert.ok(js.includes('https://dns.quad9.net/dns-query'));
 });
+
+test('unified dashboard removes legacy chrome and retains reset in the new navigation', () => {
+  assert.match(css, /\.header,\s*\.social-links\s*\{\s*display:none!important;/);
+  assert.match(css, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(js, /title = 'Reset configuration'/);
+  assert.match(js, /window\.resetConfigWithConfirm\(\)/);
+});
+
+test('login uses the same English-first visual system without legacy overlays', () => {
+  const login = readFileSync(new URL('../login/index.html', import.meta.url), 'utf8');
+  assert.match(login, /<html lang="en">/);
+  assert.match(login, /Sign in to Prophet/);
+  assert.match(login, /Administrator password/);
+  assert.match(login, /Continue to dashboard/);
+  assert.doesNotMatch(login, /background-iframe|blur-overlay|ir-modal|cdn-cgi\/trace/);
+  assert.doesNotMatch(login, /[\u3400-\u9fff]/);
+});
