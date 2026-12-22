@@ -6,7 +6,7 @@ import re
 
 path = Path("EDT/admin/index.html")
 source = path.read_text(encoding="utf-8")
-source, lang_count = re.subn(r"<html\\b([^>]*)>", lambda m: "<html" + re.sub(r'\\blang=(["\\\']).*?\\1', 'lang="en"', m.group(1)) + ('' if re.search(r'\\blang=', m.group(1)) else ' lang="en"') + ">", source, count=1)
+source = re.sub(r"<html\\b[^>]*>", '<html lang="en">', source, count=1)
 marker = '<script type="application/json" id="edt-en-dictionary">'
 start = source.find(marker)
 if start < 0:
