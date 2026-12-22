@@ -4,6 +4,12 @@ from pathlib import Path
 path = Path("_worker.js")
 source = path.read_text(encoding="utf-8")
 
+# The current source already includes the authenticated runtime DNS endpoint.
+# Skip the legacy patch rather than trying to reinsert it around the newer handler.
+if "if (访问路径 === 'admin/dns-config')" in source:
+    print("Authenticated admin DNS settings are already present; skipping legacy patch.")
+    raise SystemExit(0)
+
 def replace_once(old, new, label):
     global source
     if new in source and old not in source:
