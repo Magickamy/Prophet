@@ -30,6 +30,7 @@ on:
       - "EDT/scripts/test-admin-dns-settings.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-random-public-doh.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/apply-admin-public-doh.py"
       - "EDT/scripts/test-admin-public-doh.mjs"
@@ -70,6 +71,7 @@ on:
       - "EDT/scripts/test-dns-config.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-random-public-doh.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/apply-admin-public-doh.py"
       - "EDT/scripts/test-admin-public-doh.mjs"
@@ -145,6 +147,10 @@ jobs:
         run: python3 EDT/scripts/apply-public-doh.py
       - name: Verify public DoH patch idempotency
         run: python3 EDT/scripts/apply-public-doh.py
+      - name: Apply randomized public DoH path
+        run: |
+          python3 EDT/scripts/apply-random-public-doh.py
+          python3 EDT/scripts/apply-random-public-doh.py
       - name: Test public DoH endpoint, randomized path and recursion guard
         run: python3 EDT/scripts/test-public-doh.py
       - name: Apply public DoH admin controls
