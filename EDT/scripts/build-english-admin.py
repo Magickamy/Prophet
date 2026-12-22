@@ -91,21 +91,27 @@ def extract(source):
                     fragment_parser.feed(raw)
                     values.update(fragment_parser.values)
 
-                raw = raw.replace(r"\u003c", "<").replace(r"\u003e", ">").replace(r"\u0026", "&")
-                if "<" in raw and ">" in raw:
-                    # Extract rendered text from HTML fragments; never translate markup/code.
+                raw = raw.replace(r"\u003c", "<").replace(r"\u003e", ">").replace(r"\u0026", "&").replace(r"\\"",""")
+                if "<" in raw or ">" in raw:
+                    # Extract visible fragments and user-facing attributes from generated HTML.
                     fragment_parser = VisibleText()
-                    fragment_parser.feed(raw)
+                    fragment_parser.feed(raw + (">" if raw.count("<") > raw.count(">") else ""))
                     values.update(fragment_parser.values)
+                    for attr in re.finditer(r"""(?:title|placeholder|aria-label|alt|value)\s*=\s*(["'])([^"']{2,260})\1""", raw):
+                        value = clean(attr.group(2))
+                        if HAN.search(value):
+                            values.add(value)
                     continue
 
                 for part in re.split(r"\$\{[\s\S]*?\}", raw):
                     part = clean(part)
                     if not HAN.search(part) or not (1 < len(part) <= 220):
                         continue
-                    if any(token in part for token in ("=>", "function ", "const ", "let ", "var ", ";", "{", "}", r"\u003c", r"\u003e")):
+                    if any(token in part for token in ("=>", "function ", "const ", "let ", "var ", ";", "{", "}", r"\u003c", r"\u003e", '\").', '.value =', ' = ')):
                         continue
                     if re.search(r"^\s*(?:if|else|return|throw|catch|finally)\b", part):
+                        continue
+                    if part in ("功能，这是",):
                         continue
                     values.add(part)
 
