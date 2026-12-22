@@ -3,7 +3,7 @@ from pathlib import Path
 source = Path("_worker.js").read_text(encoding="utf-8")
 checks = [
     "async function 处理公共DoH请求(request, env, runtimeConfig)",
-    "访问路径 === 'dns-query'",
+    "DNS运行时配置.publicDohPath && 访问路径 === DNS运行时配置.publicDohPath",
     "env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'",
     "runtimeConfig.dohUpstream",
     "application/dns-message",
@@ -15,12 +15,17 @@ checks = [
     "saved.dohUpstream",
     "body.dohUpstream",
     "dohUpstreamOverride",
+    "function 创建公共DoH路径()",
+    "crypto.getRandomValues(bytes)",
+    "publicDohPath",
+    "body.rotatePublicPath === true",
+    "访问路径 === DNS运行时配置.publicDohPath",
 ]
 missing = [item for item in checks if item not in source]
 if missing:
     raise SystemExit("Missing public DoH behavior: " + ", ".join(missing))
-if source.count("访问路径 === 'dns-query'") != 1:
-    raise SystemExit("Expected exactly one public DoH route")
+if source.count("访问路径 === DNS运行时配置.publicDohPath") != 1:
+    raise SystemExit("Expected exactly one randomized public DoH route")
 if source.count("async function 处理公共DoH请求") != 1:
     raise SystemExit("Expected exactly one public DoH handler")
 handler = source[source.index("async function 处理公共DoH请求"):source.index("///////////////////////////////////////////////////////主程序入口")]
