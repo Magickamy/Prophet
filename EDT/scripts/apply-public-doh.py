@@ -107,37 +107,37 @@ sub_once(
     "public DoH handler",
 )
 sub_once(
-    r"^(\s*)const 访问路径 = url\.pathname\.slice\(1\)\.toLowerCase\(\);$",
+    r"^([ \t]*)const 访问路径 = url\.pathname\.slice\(1\)\.toLowerCase\(\);$",
     lambda m: m.group(0) + "\n" + m.group(1) + "if (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);",
     "public DoH route",
 )
 sub_once(
-    r"^(\s*)doh: env\.DNS_DOH_URL \|\| 'https://cloudflare-dns\.com/dns-query'$",
+    r"^([ \t]*)doh: env\.DNS_DOH_URL \|\| 'https://cloudflare-dns\.com/dns-query'$",
     lambda m: m.group(1) + "doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query',\n" + m.group(1) + "dohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'",
     "DoH upstream default",
 )
 sub_once(
-    r"^(\s*)const dohOverride = typeof saved\.doh === 'string' && saved\.doh\.trim\(\) \? saved\.doh : null;$",
+    r"^([ \t]*)const dohOverride = typeof saved\.doh === 'string' && saved\.doh\.trim\(\) \? saved\.doh : null;$",
     lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;",
     "DoH upstream KV override",
 )
 sub_once(
-    r"^(\s*)doh: dohOverride \|\| defaults\.doh,$\n(\s*)forwardingOverride: !!forwardingOverride,$\n(\s*)dohOverride: !!dohOverride$",
+    r"^([ \t]*)doh: dohOverride \|\| defaults\.doh,$\n([ \t]*)forwardingOverride: !!forwardingOverride,$\n([ \t]*)dohOverride: !!dohOverride$",
     lambda m: m.group(1) + "doh: dohOverride || defaults.doh,\n" + m.group(1) + "dohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n" + m.group(2) + "forwardingOverride: !!forwardingOverride,\n" + m.group(3) + "dohOverride: !!dohOverride,\n" + m.group(3) + "dohUpstreamOverride: !!dohUpstreamOverride",
     "DoH upstream admin response",
 )
 sub_once(
-    r"^(\s*)const doh = body\.doh == null \? '' : String\(body\.doh\)\.trim\(\);$",
+    r"^([ \t]*)const doh = body\.doh == null \? '' : String\(body\.doh\)\.trim\(\);$",
     lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();",
     "DoH upstream request input",
 )
 sub_once(
-    r"^(\s*)if \(doh\) \{\n(\s*)const parsed = new URL\(doh\);\n(\s*)if \(parsed\.protocol !== 'https:' \|\| !parsed\.hostname \|\| parsed\.username \|\| parsed\.password\) throw new Error\('DoH URL must use HTTPS and cannot contain credentials'\);\n(\s*)\}$",
+    r"^([ \t]*)if \(doh\) \{\n([ \t]*)const parsed = new URL\(doh\);\n([ \t]*)if \(parsed\.protocol !== 'https:' \|\| !parsed\.hostname \|\| parsed\.username \|\| parsed\.password\) throw new Error\('DoH URL must use HTTPS and cannot contain credentials'\);\n([ \t]*)\}$",
     lambda m: m.group(0) + "\n" + m.group(1) + "if (dohUpstream) {\n" + m.group(2) + "const parsed = new URL(dohUpstream);\n" + m.group(3) + "if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('Public DoH upstream must use HTTPS and cannot contain credentials');\n" + m.group(3) + "if (parsed.hostname.toLowerCase() === url.hostname.toLowerCase()) throw new Error('Public DoH upstream cannot point to this Worker hostname');\n" + m.group(4) + "}",
     "DoH upstream validation",
 )
 sub_once(
-    r"^(\s*)doh: doh \|\| null,$\n(\s*)updatedAt: Date\.now\(\)$",
+    r"^([ \t]*)doh: doh \|\| null,$\n([ \t]*)updatedAt: Date\.now\(\)$",
     lambda m: m.group(1) + "doh: doh || null,\n" + m.group(1) + "dohUpstream: dohUpstream || null,\n" + m.group(2) + "updatedAt: Date.now()",
     "Persist public DoH upstream",
 )
