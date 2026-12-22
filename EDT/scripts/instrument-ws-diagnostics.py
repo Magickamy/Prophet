@@ -122,11 +122,12 @@ replace_all(
 )
 replace_once("记录WS延迟(WS队列等待延迟, queueWait);", "if (WS诊断日志打印) 记录WS延迟(WS队列等待延迟, queueWait);", "gate queue wait histogram")
 replace_once("记录WS延迟(WS处理延迟, elapsed);", "if (WS诊断日志打印) 记录WS延迟(WS处理延迟, elapsed);", "gate processing histogram")
-replace_once(
-    "名称: 'WS上行'\n\t});",
-    "名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印\n\t});",
-    "pass diagnostics flag"
-)
+if "名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印" not in source:
+    replace_once(
+        "名称: 'WS上行'\n\t});",
+        "名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印\n\t});",
+        "pass diagnostics flag"
+    )
 if "名称 = '上行队列', 启用诊断 = false" not in source:
     replace_once(
         "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {",
