@@ -23,3 +23,14 @@ test('admin exposes independent public DoH upstream provider and custom input', 
   assert.match(js, /KV updates propagate across Cloudflare edge locations/);
   assert.match(js, /SNI\/Host/);
 });
+
+
+test('randomized public DoH connection details and path rotation are visible', () => {
+  for (const id of ['ptDnsEndpoint','ptDnsIPv4','ptDnsTLS','ptDnsRotatePath']) {
+    assert.ok(js.includes('id="' + id + '"'), 'missing randomized DoH control: ' + id);
+  }
+  assert.match(js, /publicDohPath/);
+  assert.match(js, /rotatePublicPath:true/);
+  assert.match(js, /SNI\/Host/);
+  assert.match(js, /cloudflare-dns\.com\/dns-query\?name=/);
+});
