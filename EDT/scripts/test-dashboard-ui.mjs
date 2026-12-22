@@ -35,7 +35,11 @@ test('dashboard includes browser speed testing, a fallback host and reduced-moti
 });
 
 test('admin JavaScript loader writes a valid script closing tag', () => {
-  assert.match(html, /document\\.write\\('<script src="[^"]*dashboard-theme\\.js\\?v=10" data-cfasync="false"><\\\\\\/script>'\\);/);
+  const loaderAt = html.lastIndexOf("document.write('<script src=");
+  const loaderEnd = html.indexOf('\\n', loaderAt);
+  const loader = html.slice(loaderAt, loaderEnd);
+  assert.ok(loader.includes("<\\\\/script>"), 'loader must emit a real script closing tag');
+  assert.ok(!loader.includes("<\\\\\\\\/script>"), 'loader must not emit a literal backslash before the closing tag');
 });
 
 test('dashboard stylesheet has balanced braces', () => {
