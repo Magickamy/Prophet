@@ -65,6 +65,8 @@ on:
       - "EDT/scripts/test-xhttp-config.py"
       - "EDT/scripts/apply-dns-config.py"
       - "EDT/scripts/test-dns-config.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/test-public-doh.py"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
