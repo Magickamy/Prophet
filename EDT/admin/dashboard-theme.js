@@ -1,5 +1,6 @@
 
 /* Prophet dashboard interactions. Existing EDT controls and backend handlers are untouched. */
+/* Public DoH upstream controls are initialized once by the admin dashboard. */
 (function () {
   'use strict';
   if (window.__prophetDashboardLoaded) return;
