@@ -57,6 +57,7 @@ function createQueue(options) {
     关闭连接: options.closeConnection,
     名称: "upload-pipeline-test",
     启用诊断: options.diagnostics === true,
+    写入超时毫秒: options.writeTimeoutMs ?? 15000,
   });
 }
 
@@ -263,4 +264,27 @@ test("merged grain batches retain independent buffers across subsequent batches"
   assert.deepEqual(Array.from(first), [...Array(8).fill(1), ...Array(8).fill(2)]);
   assert.deepEqual(Array.from(second), [...Array(8).fill(3), ...Array(8).fill(4)]);
   assert.notEqual(first.buffer, second.buffer);
+});
+
+
+test("closes a stalled upload instead of waiting forever or replaying uncertain bytes", async () => {
+  let retryCount = 0;
+  let closeCount = 0;
+  const writer = {
+    write() { return new Promise(() => {}); },
+    releaseLock() {},
+  };
+  const queue = createQueue({
+    getWriter: () => writer,
+    writeTimeoutMs: 35,
+    async retryConnection() { retryCount++; },
+    closeConnection() { closeCount++; },
+  });
+
+  queue.写入(chunk(41));
+  await queue.等待空();
+
+  assert.equal(retryCount, 0, "a timed-out write must not be replayed because delivery is uncertain");
+  assert.equal(closeCount, 1, "stalled remote writer must close the tunnel");
+  assert.equal(queue.统计().writeCount, 0, "unresolved write must not be counted as completed");
 });

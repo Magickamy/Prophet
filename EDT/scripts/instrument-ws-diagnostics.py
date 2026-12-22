@@ -127,11 +127,12 @@ replace_once(
     "名称: 'WS上行',\n\t\t启用诊断: WS诊断日志打印\n\t});",
     "pass diagnostics flag"
 )
-replace_once(
-    "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {",
-    "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false }) {",
-    "queue diagnostics option"
-)
+if "名称 = '上行队列', 启用诊断 = false" not in source:
+    replace_once(
+        "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列' }) {",
+        "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false }) {",
+        "queue diagnostics option"
+    )
 replace_once("const writeLatency = 创建WS延迟直方图();", "const writeLatency = 启用诊断 ? 创建WS延迟直方图() : null;", "gate upload histogram")
 replace_once(
     "metrics.activeWriteBytes += item.chunk.byteLength;\n\t\t\tmetrics.maxActiveWriteBytes = Math.max(metrics.maxActiveWriteBytes, metrics.activeWriteBytes);",
