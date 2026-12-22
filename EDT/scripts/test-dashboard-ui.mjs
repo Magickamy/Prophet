@@ -83,3 +83,14 @@ test('DNS settings offer known providers and custom resolver entries', () => {
   assert.ok(js.includes('https://dns.google/dns-query'));
   assert.ok(js.includes('https://dns.quad9.net/dns-query'));
 });
+
+
+test('all legacy settings modules are consolidated under the unified dashboard shell', () => {
+  assert.match(js, /ptSettingsSections/);
+  assert.match(js, /legacyModules\.forEach/);
+  assert.match(js, /header\.remove\(\)/);
+  assert.match(js, /id="ptLogout"/);
+  assert.match(js, /window\.logout/);
+  assert.match(css, /Unified Prophet shell/);
+  assert.match(css, /\.pt-sections > \.module/);
+});
