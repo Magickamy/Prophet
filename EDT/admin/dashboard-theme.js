@@ -98,6 +98,9 @@
   legacyModules.forEach(function (module) {
     if (module !== dashboard && module !== sidebar) sectionsHost.appendChild(module);
   });
+  Array.from(container.querySelectorAll(':scope > .success-message, :scope > .error-message')).forEach(function (message) {
+    dashboard.insertBefore(message, sectionsHost);
+  });
 
   var sidebar = document.createElement('aside');
   sidebar.className = 'pt-sidebar';
@@ -488,7 +491,11 @@
   dashboard.querySelectorAll('[data-pt-jump]').forEach(function(button){
     button.addEventListener('click',function(){var key=button.getAttribute('data-pt-jump');scrollToTarget(key);setActive(key);});
   });
-  $('ptThemeToggle').addEventListener('click',function(){var existing=$('themeToggle');if(existing)existing.click();});
+  $('ptThemeToggle').addEventListener('click',function(){
+    var dark = !document.documentElement.classList.contains('dark-mode');
+    document.documentElement.classList.toggle('dark-mode', dark);
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (_) {}
+  });
   $('ptTopButton').addEventListener('click',function(){scrollToTarget('home');setActive('');});
   $('ptLogout').addEventListener('click',function(){
     if (typeof window.logout === 'function') window.logout();
