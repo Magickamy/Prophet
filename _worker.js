@@ -20,6 +20,12 @@ const 特征码字典 = [
 ];
 const 汇聚订阅_UA = 'v2rayN/edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel)';
 
+function 创建公共DoH路径() {
+	const bytes = new Uint8Array(24);
+	crypto.getRandomValues(bytes);
+	return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function 处理公共DoH请求(request, env, runtimeConfig) {
 	const corsHeaders = {
 		'Access-Control-Allow-Origin': '*',
@@ -142,7 +148,7 @@ export default {
 			? DNS运行时配置.doh : env.DNS_DOH_URL;
 		DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
-		if (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);
+		if (DNS运行时配置.publicDohPath && 访问路径 === DNS运行时配置.publicDohPath) return await 处理公共DoH请求(request, env, DNS运行时配置);
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
 
@@ -264,10 +270,16 @@ export default {
 							const forwardingOverride = typeof saved.forwarding === 'string' && saved.forwarding.trim() ? saved.forwarding : null;
 							const dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;
 							const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;
+							let publicDohPath = typeof saved.publicDohPath === 'string' && /^[a-f0-9]{48}$/.test(saved.publicDohPath) ? saved.publicDohPath : null;
+							if (!publicDohPath) {
+								publicDohPath = 创建公共DoH路径();
+								await env.KV.put('runtime:dns-config', JSON.stringify({ ...saved, publicDohPath, updatedAt: Date.now() }));
+							}
 							return {
 								forwarding: forwardingOverride || defaults.forwarding,
 							doh: dohOverride || defaults.doh,
 							dohUpstream: dohUpstreamOverride || defaults.dohUpstream,
+								publicDohPath,
 								forwardingOverride: !!forwardingOverride,
 							dohOverride: !!dohOverride,
 							dohUpstreamOverride: !!dohUpstreamOverride
@@ -284,6 +296,14 @@ export default {
 						const forwarding = body.forwarding == null ? '' : String(body.forwarding).trim();
 						const doh = body.doh == null ? '' : String(body.doh).trim();
 						const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();
+						if (body.rotatePublicPath === true) {
+							let current = {};
+							try { const raw = await env.KV.get('runtime:dns-config'); if (raw) current = JSON.parse(raw) || {}; } catch (_) {}
+							const publicDohPath = 创建公共DoH路径();
+							await env.KV.put('runtime:dns-config', JSON.stringify({ ...current, publicDohPath, updatedAt: Date.now() }));
+							return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
+						}
+						const publicDohPath = (await readConfig()).publicDohPath;
 						if (forwarding) {
 							const parsed = new URL('tcp://' + forwarding);
 							const port = parsed.port ? Number(parsed.port) : 53;
@@ -302,6 +322,7 @@ export default {
 							forwarding: forwarding || null,
 							doh: doh || null,
 							dohUpstream: dohUpstream || null,
+							publicDohPath,
 							updatedAt: Date.now()
 						}));
 						return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
