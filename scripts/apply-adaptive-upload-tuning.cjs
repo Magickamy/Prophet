@@ -47,7 +47,7 @@ s = s.replace(
   "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {"
 );
 const queueInit = "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {\n\tconst grain = 创建Grain收纳器(上行合包目标字节, true);";
-const queueInitWithNormalization = queueInit.replace("\\n\\tconst grain", "\\n\\t连接参数 = 规范化连接参数(连接参数);\\n\\tconst grain");
+const queueInitWithNormalization = queueInit.replace("\n\tconst grain", "\n\t连接参数 = 规范化连接参数(连接参数);\n\tconst grain");
 if (!s.includes("连接参数 = 规范化连接参数(连接参数);")) {
   if (!s.includes(queueInit)) throw new Error("queue initialization insertion anchor missing");
   s = s.replace(queueInit, queueInitWithNormalization);
