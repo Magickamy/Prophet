@@ -40,7 +40,9 @@ jobs:
         with:
           node-version: 24
       - name: Apply public DoH admin controls
-        run: python3 EDT/scripts/apply-admin-public-doh.py
+        run: |
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
       - name: Validate dashboard JavaScript
         run: node --check EDT/admin/dashboard-theme.js
       - name: Test preserved admin controls and dashboard features
