@@ -110,3 +110,14 @@ test('all legacy settings modules are consolidated under the unified dashboard s
   assert.match(css, /Unified Prophet shell/);
   assert.match(css, /\.pt-sections > \.module/);
 });
+
+
+test('DNS configuration rendering tolerates missing optional inputs without aborting load', () => {
+  assert.match(js, /function setInputValue\(id, value\)/);
+  assert.match(js, /function getInputValue\(id\)/);
+  for (const id of ['ptDnsEndpoint','ptDnsTLS','ptDnsIPv4','ptDnsForward','ptDnsDoh','ptDnsPublicDoh']) {
+    assert.ok(js.includes("setInputValue('" + id + "'"), 'missing guarded value assignment for ' + id);
+  }
+  assert.doesNotMatch(js, /\$\('ptDns(?:Endpoint|TLS|IPv4|Forward|Doh|PublicDoh)'\)\.value\s*=/);
+  assert.doesNotMatch(js, /\$\('ptDns(?:Forward|Doh|PublicDoh)'\)\.value\.trim\(\)/);
+});
