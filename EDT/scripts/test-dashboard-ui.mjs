@@ -34,6 +34,10 @@ test('dashboard includes browser speed testing, a fallback host and reduced-moti
   assert.match(css, /@keyframes\s+ptDraw/);
 });
 
+test('admin JavaScript loader writes a valid script closing tag', () => {
+  assert.match(html, /document\\.write\\('<script src="[^"]*dashboard-theme\\.js\\?v=10" data-cfasync="false"><\\\\\\/script>'\\);/);
+});
+
 test('dashboard stylesheet has balanced braces', () => {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
   let depth = 0;
