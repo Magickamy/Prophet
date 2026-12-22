@@ -45,8 +45,12 @@ function createQueue(options) {
     },
     log() {},
   };
+  const timeoutSource = extractFunction(
+    "function 计算上行写入超时(",
+    "\nfunction 创建上行写入队列("
+  );
   const factory = vm.runInNewContext(
-    grainSource + "\n" + queueSource + "\n({ create: 创建上行写入队列 })",
+    timeoutSource + "\n" + grainSource + "\n" + queueSource + "\n({ create: 创建上行写入队列 })",
     context
   );
   return factory.create({
@@ -75,7 +79,7 @@ async function waitFor(predicate, message) {
   }
 }
 
-test("limits the upload pipeline to two outstanding writes and preserves FIFO call order", async () => {
+test("limits the upload pipeline to four outstanding writes and preserves FIFO call order", async () => {
   let active = 0;
   let maxActive = 0;
   const started = [];
@@ -92,23 +96,23 @@ test("limits the upload pipeline to two outstanding writes and preserves FIFO ca
   };
 
   const queue = createQueue({ getWriter: () => writer, diagnostics: true });
-  for (let id = 1; id <= 5; id++) queue.写入(chunk(id));
+  for (let id = 1; id <= 8; id++) queue.写入(chunk(id));
   await queue.等待空();
 
-  assert.deepEqual(started, [1, 2, 3, 4, 5]);
-  assert.equal(maxActive, 2);
+  assert.deepEqual(started, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(maxActive, 4);
   assert.equal(active, 0);
 
   const stats = queue.统计();
-  assert.equal(stats.queuedChunks, 5);
-  assert.equal(stats.queuedBytes, 5 * 64 * 1024);
-  assert.equal(stats.batches, 5);
-  assert.equal(stats.writeCount, 5);
-  assert.equal(stats.maxPendingWrites, 2);
+  assert.equal(stats.queuedChunks, 8);
+  assert.equal(stats.queuedBytes, 8 * 64 * 1024);
+  assert.equal(stats.batches, 8);
+  assert.equal(stats.writeCount, 8);
+  assert.equal(stats.maxPendingWrites, 4);
   assert.equal(stats.maxBatchBytes, 64 * 1024);
   assert.equal(stats.activeWriteBytes, 0);
   assert.ok(stats.maxActiveWriteBytes > 0);
-  assert.equal(stats.writeLatency.count, 5);
+  assert.equal(stats.writeLatency.count, 8);
   assert.ok(stats.writeLatency.p95Ms >= 1);
 });
 
@@ -287,4 +291,14 @@ test("closes a stalled upload instead of waiting forever or replaying uncertain 
   assert.equal(retryCount, 0, "a timed-out write must not be replayed because delivery is uncertain");
   assert.equal(closeCount, 1, "stalled remote writer must close the tunnel");
   assert.equal(queue.统计().writeCount, 0, "unresolved write must not be counted as completed");
+});
+
+
+test("adaptive upload timeout follows observed RTT and stays bounded", () => {
+  const source = extractFunction("function 计算上行写入超时(", "\nfunction 创建上行写入队列(");
+  const calculate = vm.runInNewContext(source + "\n计算上行写入超时", { Math });
+  assert.equal(calculate(null, 0, 15000), 15000);
+  assert.equal(calculate(120, 60, 15000), 5000);
+  assert.equal(calculate(6000, 3000, 15000), 18000);
+  assert.equal(calculate(20000, 10000, 15000), 30000);
 });
