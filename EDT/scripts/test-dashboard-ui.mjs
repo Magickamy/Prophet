@@ -80,6 +80,6 @@ test('DNS settings offer known providers and custom resolver entries', () => {
   assert.match(js, /value="custom">Custom/);
   assert.match(js, /function setupDnsProviderPicker/);
   assert.match(js, /input\\.addEventListener\\('input', syncSelection\\)/);
-  assert.match(js, /https:\\/\\/dns\\.google\\/dns-query/);
-  assert.match(js, /https:\\/\\/dns\\.quad9\\.net\\/dns-query/);
+  assert.ok(js.includes('https://dns.google/dns-query'));
+  assert.ok(js.includes('https://dns.quad9.net/dns-query'));
 });
