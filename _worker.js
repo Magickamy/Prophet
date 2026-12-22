@@ -40,7 +40,23 @@ export default {
 		const userID = (envUUID && uuidRegex.test(envUUID)) ? envUUID.toLowerCase() : [userIDMD5.slice(0, 8), userIDMD5.slice(8, 12), '4' + userIDMD5.slice(13, 16), '8' + userIDMD5.slice(17, 20), userIDMD5.slice(20)].join('-');
 		const hosts = env.HOST ? (await 整理成数组(env.HOST)).map(h => h.toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]) : [url.hostname];
 		const host = hosts[0];
-		DNS请求设置.set(request, { forwarding: 解析DNS上游(env.DNS_FORWARD_UPSTREAM), doh: 解析DoH地址(env.DNS_DOH_URL) });
+		let DNS运行时配置 = {};
+		if (env.KV && typeof env.KV.get === 'function') {
+			try {
+				const rawDNS配置 = await env.KV.get('runtime:dns-config');
+				if (rawDNS配置) {
+					const parsedDNS配置 = JSON.parse(rawDNS配置);
+					if (parsedDNS配置 && typeof parsedDNS配置 === 'object') DNS运行时配置 = parsedDNS配置;
+				}
+			} catch (error) {
+				console.warn('[DNS配置] 无法读取运行时配置，回退环境变量:', error?.message || error);
+			}
+		}
+		const DNS上游配置值 = typeof DNS运行时配置.forwarding === 'string' && DNS运行时配置.forwarding.trim()
+			? DNS运行时配置.forwarding : env.DNS_FORWARD_UPSTREAM;
+		const DNSDoH配置值 = typeof DNS运行时配置.doh === 'string' && DNS运行时配置.doh.trim()
+			? DNS运行时配置.doh : env.DNS_DOH_URL;
+		DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
@@ -147,7 +163,56 @@ export default {
 					const authCookie = cookies.split(';').find(c => c.trim().startsWith('auth='))?.split('=')[1];
 					// 没有cookie或cookie错误，跳转到/login页面
 					if (!authCookie || authCookie !== await MD5MD5(UA + 加密秘钥 + 管理员密码)) return new Response('重定向中...', { status: 302, headers: { 'Location': '/login' } });
-					if (访问路径 === 'admin/log.json') {// 读取日志内容
+					if (访问路径 === 'admin/dns-config') {
+						const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
+						const defaults = {
+							forwarding: env.DNS_FORWARD_UPSTREAM || '8.8.4.4:53',
+						doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query'
+						};
+						const readConfig = async () => {
+							let saved = {};
+							try {
+								const raw = await env.KV.get('runtime:dns-config');
+								if (raw) saved = JSON.parse(raw) || {};
+							} catch (_) {}
+							const forwardingOverride = typeof saved.forwarding === 'string' && saved.forwarding.trim() ? saved.forwarding : null;
+							const dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;
+							return {
+								forwarding: forwardingOverride || defaults.forwarding,
+							doh: dohOverride || defaults.doh,
+								forwardingOverride: !!forwardingOverride,
+							dohOverride: !!dohOverride
+							};
+						};
+						if (request.method === 'GET') {
+							try { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); }
+							catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers }); }
+						}
+						if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405, headers: { ...headers, 'Allow': 'GET, POST' } });
+					try {
+						const body = await request.json();
+						if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
+						const forwarding = body.forwarding == null ? '' : String(body.forwarding).trim();
+						const doh = body.doh == null ? '' : String(body.doh).trim();
+						if (forwarding) {
+							const parsed = new URL('tcp://' + forwarding);
+							const port = parsed.port ? Number(parsed.port) : 53;
+							if (!parsed.hostname || !Number.isInteger(port) || port < 1 || port > 65535 || (parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash || parsed.username || parsed.password) throw new Error('DNS upstream must be host:port (TCP), e.g. 1.1.1.1:53');
+						}
+						if (doh) {
+							const parsed = new URL(doh);
+							if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('DoH URL must use HTTPS and cannot contain credentials');
+						}
+						await env.KV.put('runtime:dns-config', JSON.stringify({
+							forwarding: forwarding || null,
+							doh: doh || null,
+							updatedAt: Date.now()
+						}));
+						return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
+					} catch (error) {
+						return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers });
+					}
+					} else if (访问路径 === 'admin/log.json') {// 读取日志内容
 						const 读取日志内容 = await env.KV.get('log.json') || '[]';
 						return new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
 					} else if (访问路径 === 'admin/ws-diagnostics') {
