@@ -21,7 +21,7 @@ on:
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
       - "EDT/scripts/apply-random-public-doh.py"
-      - "EDT/scripts/test-admin-public-doh.mjs"
+      - "EDT/scripts/test-admin-public-doh.mjs"\n      - "EDT/scripts/apply-admin-english-fixes.py"\n      - "EDT/scripts/test-admin-english-fixes.py"\n      - "EDT/admin/dashboard-theme.css"\n      - "EDT/admin/dashboard-theme.js"\n      - "EDT/login/index.html"
 
 permissions:
   contents: write
@@ -129,7 +129,7 @@ jobs:
           - XHTTP mode: stream-one, with noGRPCHeader to avoid gRPC-only edge handling.
           - Upload batching: adaptive 16/32/64 KiB targets, maximum 2 ms coalescing delay.
           - WebSocket ingress memory accounting includes the active frame until processing completes.
-          - ZIP contains the exact _worker.js at archive root, ready as the Pages Worker upload package.
+          - ZIP contains the exact _worker.js at archive root plus the complete EDT static site (admin dashboard, login page and supporting assets), ready for Cloudflare Pages upload.
           - This release is published on GitHub only; Cloudflare production deployment remains separate.
           EOF
           gh release create "$TAG" \
