@@ -8,6 +8,7 @@ on:
       - "EDT/scripts/apply-admin-dns-settings.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-random-public-doh.py"
   workflow_dispatch:
 
 permissions:
@@ -49,6 +50,10 @@ jobs:
         run: |
           python3 EDT/scripts/apply-public-doh.py
           python3 EDT/scripts/apply-public-doh.py
+      - name: Apply randomized public DoH path
+        run: |
+          python3 EDT/scripts/apply-random-public-doh.py
+          python3 EDT/scripts/apply-random-public-doh.py
 
       - name: Validate exact Worker package
         run: |
