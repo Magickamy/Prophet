@@ -89,6 +89,7 @@ test('all legacy settings modules are consolidated under the unified dashboard s
   assert.match(js, /ptSettingsSections/);
   assert.match(js, /legacyModules\.forEach/);
   assert.match(js, /header\.remove\(\)/);
+  assert.ok(js.includes('container.insertBefore(dashboard, container.firstChild)'), 'dashboard shell must be mounted before legacy modules move');
   assert.match(js, /id="ptLogout"/);
   assert.match(js, /window\.logout/);
   assert.match(css, /Unified Prophet shell/);
