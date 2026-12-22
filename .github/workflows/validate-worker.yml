@@ -171,6 +171,8 @@ jobs:
         run: python3 EDT/scripts/test-speed-test-routing.py
       - name: Check Worker syntax
         run: node --input-type=module --check < _worker.js
+      - name: Test TCP-only VLESS Mux.Cool sessions
+        run: node --test EDT/scripts/test-vless-mux-cool.mjs
       - name: Test WebSocket ingress queue accounting
         run: node --test EDT/scripts/test-ws-ingress-accounting.mjs
       - name: Test WebSocket transport backpressure
