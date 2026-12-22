@@ -6,7 +6,6 @@ on:
       - "EDT/scripts/test-websocket-upgrade.mjs"
       - ".github/workflows/websocket-upgrade-regression.yml"
   push:
-    branches: [main]
     paths:
       - "_worker.js"
       - "EDT/scripts/test-websocket-upgrade.mjs"
