@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync('_worker.js','utf8');
+const start=source.indexOf('function 创建MuxCool帧解析器()');
+const end=source.indexOf('\nfunction 解析魏烈思请求(',start);
+assert.ok(start>=0&&end>start,'Mux manager must be injected into Worker');
+const context={Uint8Array,ArrayBuffer,Map,Promise,TextDecoder,数据转Uint8Array:x=>x instanceof Uint8Array?x:new Uint8Array(x),拼接字节数据:(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let o=0;for(const p of parts){out.set(p,o);o+=p.length;}return out;},魏烈思文本解码器:new TextDecoder()};
+const api=vm.runInNewContext(source.slice(start,end)+'\n({parser:创建MuxCool帧解析器,manager:创建MuxCoolTCP管理器})',context);
+function newFrame(id,host,port=443,payload=new Uint8Array()){const d=new TextEncoder().encode(host);const m=new Uint8Array([id>>8,id&255,1,payload.length?1:0,1,port>>8,port&255,2,d.length,...d]);const out=new Uint8Array(2+m.length+(payload.length?2+payload.length:0));out[0]=m.length>>8;out[1]=m.length;out.set(m,2);if(payload.length){out[2+m.length]=payload.length>>8;out[3+m.length]=payload.length;out.set(payload,4+m.length);}return out;}
+function dataFrame(id,payload){const m=new Uint8Array([id>>8,id&255,2,1]);const out=new Uint8Array(8+payload.length);out[1]=4;out.set(m,2);out[6]=payload.length>>8;out[7]=payload.length;out.set(payload,8);return out;}
+function endFrame(id){return new Uint8Array([0,4,id>>8,id&255,3,0]);}
+test('parses fragmented New frame and payload',()=>{const p=api.parser();const f=newFrame(9,'example.org',443,new Uint8Array([1,2,3]));assert.equal(p.输入(f.subarray(0,3)).length,0);const got=p.输入(f.subarray(3));assert.equal(got.length,1);assert.equal(got[0].id,9);assert.equal(got[0].target.host,'example.org');assert.equal(got[0].target.port,443);assert.deepEqual(Array.from(got[0].payload),[1,2,3]);});
+test('rejects malformed metadata and non-TCP New frames',()=>{assert.throws(()=>api.parser().输入(new Uint8Array([0,3,0,1,1])),/metadata length/);const d=new TextEncoder().encode('dns.test');const m=new Uint8Array([0,1,1,0,0,53,2,d.length,...d]);const f=new Uint8Array([0,m.length,...m]);assert.throws(()=>api.parser().输入(f),/TCP only/);});
+test('keeps concurrent sessions isolated and writes FIFO',async()=>{const sockets=new Map(),sent=[];const manager=api.manager({connect:async(host)=>{let controller;const writes=[];const socket={writes,readable:new ReadableStream({start(c){controller=c;}}),writable:new WritableStream({write(chunk){writes.push(...chunk);}}),close(){try{controller.close();}catch{}}};sockets.set(host,socket);return socket;},send:async frame=>sent.push(Array.from(frame))});await manager.输入(newFrame(1,'one.test'));await manager.输入(newFrame(2,'two.test'));await manager.输入(dataFrame(1,new Uint8Array([11])));await manager.输入(dataFrame(1,new Uint8Array([12])));await manager.输入(dataFrame(2,new Uint8Array([21])));await new Promise(r=>setTimeout(r,0));assert.deepEqual(sockets.get('one.test').writes,[11,12]);assert.deepEqual(sockets.get('two.test').writes,[21]);await manager.输入(endFrame(1));assert.equal(manager.统计().sessions,1);await manager.关闭();});
