@@ -181,6 +181,8 @@ jobs:
         run: node EDT/scripts/bench-ws-backpressure-poll.mjs
       - name: Test bounded upload write pipeline
         run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Test admin connection settings
+        run: node --test EDT/scripts/test-admin-connection-settings.mjs
       - name: Test BYOB large-read buffer reuse ownership
         run: node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
       - name: Benchmark BYOB large-read buffer reuse

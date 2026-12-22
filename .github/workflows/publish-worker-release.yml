@@ -74,6 +74,7 @@ jobs:
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
+          node --test EDT/scripts/test-admin-connection-settings.mjs
           node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
           node --test EDT/scripts/test-ws-diagnostics.mjs
           if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi

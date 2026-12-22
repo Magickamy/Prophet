@@ -59,12 +59,41 @@
     '</div>';
   container.appendChild(dnsModule);
 
+  // Runtime WebSocket upload tuning is managed independently from DNS settings.
+  var connectionModule = document.createElement('div');
+  connectionModule.className = 'module collapsed';
+  connectionModule.id = 'ptConnectionSettingsModule';
+  connectionModule.innerHTML =
+    '<div class="module-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleModule(this);this.setAttribute(\'aria-expanded\',this.parentElement.classList.contains(\'collapsed\')?\'false\':\'true\');">' +
+      '<span class="module-icon" aria-hidden="true">' + svg('network') + '</span>' +
+      '<span class="module-label">Connection</span>' +
+      '<svg class="collapse-icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>' +
+    '</div>' +
+    '<div class="module-content" id="ptConnectionSettingsContent">' +
+      '<div class="pt-doh-heading">Upload pipeline</div>' +
+      '<div class="form-group"><label for="ptConnConcurrency">Concurrent upload writes</label><input id="ptConnConcurrency" type="number" min="1" max="8" step="1" value="4"><small>Maximum in-flight writes per connection. Range: 1–8.</small></div>' +
+      '<div class="pt-doh-heading">Adaptive write timeout · milliseconds</div>' +
+      '<div class="form-group"><label for="ptConnInitialTimeout">Initial timeout</label><input id="ptConnInitialTimeout" type="number" min="250" max="60000" step="250" value="15000"><small>Used until enough successful write samples are collected.</small></div>' +
+      '<div class="form-group"><label for="ptConnMinTimeout">Minimum timeout</label><input id="ptConnMinTimeout" type="number" min="250" max="30000" step="250" value="5000"></div>' +
+      '<div class="form-group"><label for="ptConnMaxTimeout">Maximum timeout</label><input id="ptConnMaxTimeout" type="number" min="250" max="60000" step="250" value="30000"></div>' +
+      '<div class="pt-doh-heading">RTT estimator</div>' +
+      '<div class="form-group"><label for="ptConnRttMultiplier">RTT variation multiplier</label><input id="ptConnRttMultiplier" type="number" min="1" max="8" step="0.25" value="4"><small>Timeout estimate = RTT + multiplier × RTT variation, subject to the configured floor and bounds.</small></div>' +
+      '<div class="form-group"><label for="ptConnJitterFloor">Minimum jitter allowance · ms</label><input id="ptConnJitterFloor" type="number" min="10" max="2000" step="10" value="100"></div>' +
+      '<div class="form-group"><label for="ptConnRttSmoothing">RTT smoothing factor</label><input id="ptConnRttSmoothing" type="number" min="0.01" max="0.5" step="0.01" value="0.125"><small>Higher values adapt faster to changing write latency.</small></div>' +
+      '<div class="form-group"><label for="ptConnJitterSmoothing">Jitter smoothing factor</label><input id="ptConnJitterSmoothing" type="number" min="0.01" max="0.5" step="0.01" value="0.25"></div>' +
+      '<div class="pt-dns-actions"><button type="button" class="btn btn-primary" id="ptConnSave">Save connection settings</button>' +
+        '<button type="button" class="btn btn-secondary" id="ptConnReset">Restore defaults</button></div>' +
+      '<p class="pt-disclaimer" id="ptConnStatus" role="status" aria-live="polite">Loading connection configuration…</p>' +
+    '</div>';
+  container.appendChild(connectionModule);
+
   var sections = [
     {key:'usage',label:'Usage',tip:'Cloudflare usage',selector:'#cfUsageModule',icon:'usage'},
     {key:'network',label:'Network',tip:'Network details',selector:'#network-module-content',icon:'network'},
     {key:'subscription',label:'Subscriptions',tip:'Subscription links',selector:'#LinkURL',icon:'subscription'},
     {key:'optimize',label:'Optimizer',tip:'Node optimizer',selector:'#preferredSubscriptionModule',icon:'optimize'},
     {key:'settings',label:'Node settings',tip:'Node configuration',selector:'#nodeUUID',icon:'settings'},
+    {key:'connection',label:'Connection',tip:'Upload and timeout tuning',selector:'#ptConnectionSettingsModule',icon:'network'},
     {key:'dns',label:'DNS settings',tip:'DNS resolvers',selector:'#ptDnsSettingsModule',icon:'network'},
     {key:'security',label:'Security',tip:'ECH security',selector:'#echModule',icon:'shield'},
     {key:'proxy',label:'Proxy',tip:'Proxy settings',selector:'#proxyMode',icon:'proxy'},
@@ -283,6 +312,68 @@
   if ($('ptDnsSave')) $('ptDnsSave').addEventListener('click', function(){ saveDnsSettings(false); });
   if ($('ptDnsReset')) $('ptDnsReset').addEventListener('click', function(){ saveDnsSettings(true); });
   loadDnsSettings();
+
+  var connectionFields = {
+    maxConcurrentWrites:'ptConnConcurrency',
+    initialTimeoutMs:'ptConnInitialTimeout',
+    minTimeoutMs:'ptConnMinTimeout',
+    maxTimeoutMs:'ptConnMaxTimeout',
+    rttMultiplier:'ptConnRttMultiplier',
+    jitterFloorMs:'ptConnJitterFloor',
+    rttSmoothing:'ptConnRttSmoothing',
+    jitterSmoothing:'ptConnJitterSmoothing'
+  };
+  function setConnectionStatus(message, isError) {
+    var node = $('ptConnStatus');
+    if (!node) return;
+    node.textContent = message;
+    node.style.color = isError ? '#dc2626' : '';
+  }
+  function renderConnectionConfig(data) {
+    Object.keys(connectionFields).forEach(function(key) {
+      if (data[key] != null) setInputValue(connectionFields[key], data[key]);
+    });
+  }
+  async function loadConnectionSettings() {
+    try {
+      var response = await fetch('/admin/connection-config', { method:'GET', cache:'no-store', credentials:'same-origin' });
+      var data = await response.json();
+      if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      renderConnectionConfig(data);
+      setConnectionStatus('Loaded ' + (data.override ? 'saved KV settings' : 'built-in defaults') + '. Applies to new connections.', false);
+    } catch (error) {
+      setConnectionStatus('Could not load connection settings: ' + (error.message || error), true);
+    }
+  }
+  async function saveConnectionSettings(reset) {
+    var save = $('ptConnSave'), resetButton = $('ptConnReset');
+    if (save) save.disabled = true;
+    if (resetButton) resetButton.disabled = true;
+    setConnectionStatus(reset ? 'Restoring defaults…' : 'Saving connection settings…', false);
+    try {
+      var body = reset ? { reset:true } : {};
+      if (!reset) Object.keys(connectionFields).forEach(function(key) {
+        body[key] = Number(getInputValue(connectionFields[key]));
+      });
+      var response = await fetch('/admin/connection-config', {
+        method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+      });
+      var data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
+      renderConnectionConfig(data);
+      setConnectionStatus(reset ? 'Built-in defaults restored.' : 'Saved. New connections will use these parameters.', false);
+    } catch (error) {
+      setConnectionStatus('Save failed: ' + (error.message || error), true);
+    } finally {
+      if (save) save.disabled = false;
+      if (resetButton) resetButton.disabled = false;
+    }
+  }
+  if ($('ptConnSave')) $('ptConnSave').addEventListener('click', function(){ saveConnectionSettings(false); });
+  if ($('ptConnReset')) $('ptConnReset').addEventListener('click', function(){ saveConnectionSettings(true); });
+  loadConnectionSettings();
+
 
   var historyKey = 'prophet.speed.history.v1';
   var testController = null;
