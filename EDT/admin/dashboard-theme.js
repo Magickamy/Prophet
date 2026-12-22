@@ -120,6 +120,23 @@
   document.body.appendChild(sidebar);
 
   var $ = function (id) { return document.getElementById(id); };
+  function setInputValue(id, value) {
+    var element = $(id);
+    if (!element) {
+      console.warn('[Prophet dashboard] Missing input element:', id);
+      return false;
+    }
+    element.value = value == null ? '' : String(value);
+    return true;
+  }
+  function getInputValue(id) {
+    var element = $(id);
+    if (!element) {
+      console.warn('[Prophet dashboard] Missing input element:', id);
+      return '';
+    }
+    return String(element.value || '').trim();
+  }
   var dnsProviderPresets = {
     forwarding: [
       ['Cloudflare · Standard','1.1.1.1:53'],['Cloudflare · Malware blocking','1.1.1.2:53'],['Cloudflare · Family','1.1.1.3:53'],
@@ -179,9 +196,9 @@
   function renderDohConnection(data) {
     var host = location.hostname;
     var path = String(data.publicDohPath || '');
-    $('ptDnsEndpoint').value = path ? location.origin + '/' + path : '';
-    $('ptDnsTLS').value = 'HTTPS · TLS · SNI/Host: ' + host + ' · Port: 443';
-    $('ptDnsIPv4').value = 'Resolving…';
+    setInputValue('ptDnsEndpoint', path ? location.origin + '/' + path : '');
+    setInputValue('ptDnsTLS', 'HTTPS · TLS · SNI/Host: ' + host + ' · Port: 443');
+    setInputValue('ptDnsIPv4', 'Resolving…');
     fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(host) + '&type=A', {
       method:'GET', cache:'no-store', headers:{'Accept':'application/dns-json'}
     }).then(function(response) {
@@ -191,8 +208,8 @@
       var addresses = (Array.isArray(result.Answer) ? result.Answer : [])
         .filter(function(answer){return answer.type === 1 && /^[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}$/.test(answer.data);})
         .map(function(answer){return answer.data;});
-      $('ptDnsIPv4').value = addresses.length ? Array.from(new Set(addresses)).join(', ') : 'No IPv4 A record returned';
-    }).catch(function(){ $('ptDnsIPv4').value = 'Could not resolve IPv4 records'; });
+      setInputValue('ptDnsIPv4', addresses.length ? Array.from(new Set(addresses)).join(', ') : 'No IPv4 A record returned');
+    }).catch(function(){ setInputValue('ptDnsIPv4', 'Could not resolve IPv4 records'); });
   }
   async function rotatePublicDohPath() {
     var button = $('ptDnsRotatePath');
@@ -216,9 +233,9 @@
       var response = await fetch('/admin/dns-config', { method:'GET', cache:'no-store', credentials:'same-origin' });
       var data = await response.json();
       if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
-      $('ptDnsForward').value = data.forwarding || '';
-      $('ptDnsDoh').value = data.doh || '';
-      $('ptDnsPublicDoh').value = data.dohUpstream || '';
+      setInputValue('ptDnsForward', data.forwarding || '');
+      setInputValue('ptDnsDoh', data.doh || '');
+      setInputValue('ptDnsPublicDoh', data.dohUpstream || '');
       renderDohConnection(data);
       setDnsStatus('Loaded from ' +
         (data.forwardingOverride ? 'KV override' : 'environment/default') + ' · ' +
@@ -241,16 +258,16 @@
         cache:'no-store',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
-          forwarding: reset ? '' : $('ptDnsForward').value.trim(),
-          doh: reset ? '' : $('ptDnsDoh').value.trim(),
-          dohUpstream: reset ? '' : $('ptDnsPublicDoh').value.trim()
+          forwarding: reset ? '' : getInputValue('ptDnsForward'),
+          doh: reset ? '' : getInputValue('ptDnsDoh'),
+          dohUpstream: reset ? '' : getInputValue('ptDnsPublicDoh')
         })
       });
       var data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || ('HTTP ' + response.status));
-      $('ptDnsForward').value = data.forwarding || '';
-      $('ptDnsDoh').value = data.doh || '';
-      $('ptDnsPublicDoh').value = data.dohUpstream || '';
+      setInputValue('ptDnsForward', data.forwarding || '');
+      setInputValue('ptDnsDoh', data.doh || '');
+      setInputValue('ptDnsPublicDoh', data.dohUpstream || '');
       setDnsStatus('Saved. Forwarding: ' + (data.forwardingOverride ? 'KV override' : 'environment/default') +
         ' · Worker DoH: ' + (data.dohOverride ? 'KV override' : 'environment/default') +
         ' · Public DoH upstream: ' + (data.dohUpstreamOverride ? 'KV override' : 'environment/default') +
