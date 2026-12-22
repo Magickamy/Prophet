@@ -129,9 +129,8 @@ test("a stalled session writer does not block another session", async () => {
 test("rejects malformed metadata and non-TCP New sessions", () => {
   const manager = api.create(async () => {}, async () => { throw new Error("should not connect"); });
   assert.throws(() => manager.feed(new Uint8Array([0, 3, 0, 1, 1])), /metadata length/);
-  const domain = new TextEncoder().encode("dns.test");
-  const metadata = new Uint8Array([0, 1, 1, 0, 2, 0, 53, 2, domain.length, ...domain]);
-  const frame = new Uint8Array([0, metadata.length, ...metadata]);
+  const frame = newFrame(1, "dns.test", 53);
+  frame[6] = 2;
   assert.throws(() => manager.feed(frame), /TCP sessions only/);
 });
 
