@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
@@ -15,7 +16,7 @@ missing = [phrase for phrase in phrases if not dictionary.get(phrase)]
 assert not missing, "Missing English translations: " + repr(missing[:20])
 for path in pages:
     source = path.read_text(encoding="utf-8")
-    assert re.search(r'<html\\b[^>]*lang="en"', source, re.I), f"English document language missing: {path}"
+    assert re.search(r'<html\b[^>]*lang="en"', source, re.I), f"English document language missing: {path}"
     assert "language-en.js" in source, f"English runtime missing: {path}"
     if path.parent.name in ("login", "noADMIN", "noKV"):
         assert "auth-theme.css" in source, f"Unified auth theme missing: {path}"
