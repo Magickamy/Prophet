@@ -8,6 +8,12 @@ on:
       - "EDT/admin/index.html"
       - "EDT/admin/dashboard-theme.css"
       - "EDT/admin/dashboard-theme.js"
+      - "EDT/admin/auth-theme.css"
+      - "EDT/login/**"
+      - "EDT/noADMIN/**"
+      - "EDT/noKV/**"
+      - "EDT/scripts/build-english-site.py"
+      - "EDT/scripts/test-english-site.py"
       - "EDT/scripts/test-dashboard-ui.mjs"
       - "EDT/scripts/apply-admin-public-doh.py"
       - "EDT/scripts/test-admin-public-doh.mjs"
@@ -39,6 +45,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Build complete English UI dictionary
+        run: python3 EDT/scripts/build-english-site.py
+      - name: Test complete English localization
+        run: python3 EDT/scripts/test-english-site.py
       - name: Apply public DoH admin controls
         run: |
           python3 EDT/scripts/apply-admin-public-doh.py
