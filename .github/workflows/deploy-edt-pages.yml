@@ -46,6 +46,9 @@ jobs:
       - name: Test Prophet dashboard UI
         run: node --test EDT/scripts/test-dashboard-ui.mjs
 
+      - name: Test complete English localization
+        run: python3 EDT/scripts/test-english-site.py
+
       - name: Test public DoH admin controls
         run: node --test EDT/scripts/test-admin-public-doh.mjs
 
