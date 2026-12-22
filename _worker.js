@@ -19,6 +19,90 @@ const 特征码字典 = [
 	String(2407 * 300 - 10).split('').reverse().join('')
 ];
 const 汇聚订阅_UA = 'v2rayN/edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel)';
+
+async function 处理公共DoH请求(request, env, runtimeConfig) {
+	const corsHeaders = {
+		'Access-Control-Allow-Origin': '*',
+		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+		'Access-Control-Allow-Headers': 'Content-Type, Accept',
+		'Cache-Control': 'no-store',
+		'X-Content-Type-Options': 'nosniff'
+	};
+	const respondError = (status, message, extra = {}) => new Response(message, {
+		status, headers: { ...corsHeaders, 'Content-Type': 'text/plain; charset=utf-8', ...extra }
+	});
+	if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
+	if (request.method !== 'GET' && request.method !== 'POST') {
+		return respondError(405, 'Method Not Allowed', { 'Allow': 'GET, POST, OPTIONS' });
+	}
+	const upstream = typeof runtimeConfig?.dohUpstream === 'string' && runtimeConfig.dohUpstream.trim()
+		? runtimeConfig.dohUpstream.trim()
+		: (env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query');
+	let upstreamURL;
+	try {
+		upstreamURL = new URL(upstream);
+		if (upstreamURL.protocol !== 'https:' || !upstreamURL.hostname || upstreamURL.username || upstreamURL.password) {
+			throw new Error('Invalid upstream URL');
+		}
+		if (upstreamURL.hostname.toLowerCase() === new URL(request.url).hostname.toLowerCase()) {
+			return respondError(503, 'DoH upstream must not point to this Worker hostname');
+		}
+	} catch (_) {
+		return respondError(503, 'DoH upstream is not configured correctly');
+	}
+	let payload;
+	if (request.method === 'GET') {
+		const encoded = new URL(request.url).searchParams.get('dns');
+		if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return respondError(400, 'Missing or invalid dns parameter');
+		try {
+			const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+			const binary = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+			payload = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+		} catch (_) { return respondError(400, 'Invalid base64url DNS message'); }
+	} else {
+		const contentType = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+		if (contentType !== 'application/dns-message') return respondError(415, 'Content-Type must be application/dns-message');
+		const declaredLength = Number(request.headers.get('Content-Length') || 0);
+		if (declaredLength > 4096) return respondError(413, 'DNS message exceeds 4096 bytes');
+		if (!request.body) return respondError(400, 'DNS message body is required');
+		const reader = request.body.getReader();
+		const chunks = [];
+		let total = 0;
+		try {
+			while (true) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				total += value.byteLength;
+				if (total > 4096) {
+					await reader.cancel();
+					return respondError(413, 'DNS message exceeds 4096 bytes');
+				}
+				chunks.push(value);
+			}
+		} catch (_) { return respondError(400, 'Could not read DNS message'); }
+		payload = new Uint8Array(total);
+		let offset = 0;
+		for (const chunk of chunks) { payload.set(chunk, offset); offset += chunk.byteLength; }
+	}
+	if (!payload || payload.byteLength < 12 || payload.byteLength > 4096) return respondError(400, 'DNS message length must be 12–4096 bytes');
+	try {
+		const query = await fetch(upstreamURL.toString(), {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/dns-message', 'Accept': 'application/dns-message' },
+			body: payload,
+			redirect: 'manual'
+		});
+		if (!query.ok) return respondError(502, 'DoH upstream returned HTTP ' + query.status);
+		const responseType = (query.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+		if (responseType !== 'application/dns-message') return respondError(502, 'DoH upstream returned an invalid content type');
+		const headers = new Headers(corsHeaders);
+		headers.set('Content-Type', 'application/dns-message');
+		return new Response(query.body, { status: 200, headers });
+	} catch (_) {
+		return respondError(502, 'DoH upstream request failed');
+	}
+}
+
 ///////////////////////////////////////////////////////主程序入口///////////////////////////////////////////////
 export default {
 	async fetch(request, env, ctx) {
@@ -58,6 +142,7 @@ export default {
 			? DNS运行时配置.doh : env.DNS_DOH_URL;
 		DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
+		if (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
 
@@ -167,7 +252,8 @@ export default {
 						const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
 						const defaults = {
 							forwarding: env.DNS_FORWARD_UPSTREAM || '8.8.4.4:53',
-						doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query'
+						doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query',
+						dohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'
 						};
 						const readConfig = async () => {
 							let saved = {};
@@ -177,11 +263,14 @@ export default {
 							} catch (_) {}
 							const forwardingOverride = typeof saved.forwarding === 'string' && saved.forwarding.trim() ? saved.forwarding : null;
 							const dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;
+							const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;
 							return {
 								forwarding: forwardingOverride || defaults.forwarding,
 							doh: dohOverride || defaults.doh,
+							dohUpstream: dohUpstreamOverride || defaults.dohUpstream,
 								forwardingOverride: !!forwardingOverride,
-							dohOverride: !!dohOverride
+							dohOverride: !!dohOverride,
+							dohUpstreamOverride: !!dohUpstreamOverride
 							};
 						};
 						if (request.method === 'GET') {
@@ -194,6 +283,7 @@ export default {
 						if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
 						const forwarding = body.forwarding == null ? '' : String(body.forwarding).trim();
 						const doh = body.doh == null ? '' : String(body.doh).trim();
+						const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();
 						if (forwarding) {
 							const parsed = new URL('tcp://' + forwarding);
 							const port = parsed.port ? Number(parsed.port) : 53;
@@ -203,9 +293,15 @@ export default {
 							const parsed = new URL(doh);
 							if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('DoH URL must use HTTPS and cannot contain credentials');
 						}
+						if (dohUpstream) {
+							const parsed = new URL(dohUpstream);
+							if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('Public DoH upstream must use HTTPS and cannot contain credentials');
+							if (parsed.hostname.toLowerCase() === url.hostname.toLowerCase()) throw new Error('Public DoH upstream cannot point to this Worker hostname');
+						}
 						await env.KV.put('runtime:dns-config', JSON.stringify({
 							forwarding: forwarding || null,
 							doh: doh || null,
+							dohUpstream: dohUpstream || null,
 							updatedAt: Date.now()
 						}));
 						return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
