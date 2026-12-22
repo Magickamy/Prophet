@@ -64,7 +64,7 @@
   connectionModule.className = 'module collapsed';
   connectionModule.id = 'ptConnectionSettingsModule';
   connectionModule.innerHTML =
-    '<div class="module-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleModule(this);this.setAttribute(\\'aria-expanded\\',this.parentElement.classList.contains(\\'collapsed\\')?\\'false\\':\\'true\\');">' +
+    '<div class="module-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleModule(this);this.setAttribute(\'aria-expanded\',this.parentElement.classList.contains(\'collapsed\')?\'false\':\'true\');">' +
       '<span class="module-icon" aria-hidden="true">' + svg('network') + '</span>' +
       '<span class="module-label">Connection</span>' +
       '<svg class="collapse-icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>' +
