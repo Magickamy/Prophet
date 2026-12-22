@@ -4,6 +4,12 @@ from pathlib import Path
 path = Path("_worker.js")
 source = path.read_text(encoding="utf-8")
 
+# The main Worker already contains the later KV-backed, request-scoped DNS implementation.
+# Do not reapply the legacy environment-only patch over that newer implementation.
+if "DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });" in source:
+    print("Request-scoped runtime DNS configuration is already present; skipping legacy patch.")
+    raise SystemExit(0)
+
 def replace_once(old, new, label):
     global source
     count = source.count(old)
