@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/deploy-magic-pages.yml"
+      - "EDT/scripts/apply-admin-dns-settings.py"
   workflow_dispatch:
 
 permissions:
