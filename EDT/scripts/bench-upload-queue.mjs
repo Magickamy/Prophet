@@ -16,7 +16,7 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
     if (!src.includes(before)) throw new Error("benchmark variant anchor missing: " + before);
     src = src.replace(before, after);
   }
-  const concurrencyAnchor = /pending\\.length < (?:\\d+|连接参数\\.maxConcurrentWrites)/;
+  const concurrencyAnchor = /pending\.length < (?:\d+|连接参数\.maxConcurrentWrites)/;
   if (!concurrencyAnchor.test(src)) throw new Error("benchmark concurrency anchor missing");
   src = src.replace(concurrencyAnchor, `pending.length < ${maxPending}`);
   let now = 0, seq = 0;
