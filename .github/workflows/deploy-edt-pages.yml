@@ -33,6 +33,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Build complete English UI dictionary
+        run: python3 EDT/scripts/build-english-site.py
+
       - name: Apply public DoH admin controls
         run: |
           python3 EDT/scripts/apply-admin-public-doh.py
