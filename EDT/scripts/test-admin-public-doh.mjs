@@ -14,4 +14,11 @@ test('admin exposes independent public DoH upstream provider and custom input', 
   assert.match(js, /dohUpstream:\s*reset \? '' : \$\('ptDnsPublicDoh'\)\.value\.trim\(\)/);
   assert.match(js, /data\.dohUpstream/);
   assert.match(js, /must not point back to this Worker hostname/);
+  for (const id of ['ptDnsEndpoint','ptDnsIPv4','ptDnsTLS','ptDnsRotatePath']) {
+    assert.ok(js.includes('id="' + id + '"'), 'missing DoH connection control: ' + id);
+  }
+  assert.match(js, /renderDohConnection\(data\)/);
+  assert.match(js, /cloudflare-dns\.com\/dns-query/);
+  assert.match(js, /rotatePublicPath:true/);
+  assert.match(js, /SNI\/Host/);
 });
