@@ -25,15 +25,15 @@ replace_once(
       '<div class=\"form-group\"><label for=\"ptDnsPublicDohProvider\">Public DoH upstream · DNS_DOH_UPSTREAM_URL</label>' +
         '<select id=\"ptDnsPublicDohProvider\" aria-label=\"Public DoH upstream provider\"><option value=\"custom\">Custom</option></select>' +
         '<input type=\"url\" id=\"ptDnsPublicDoh\" inputmode=\"url\" autocomplete=\"url\" spellcheck=\"false\" placeholder=\"https://cloudflare-dns.com/dns-query\">' +
-        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+        '<small>Upstream used by the public /dns-query endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
 """,
     "public DoH admin field",
 )
 
 replace_once(
-    """        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+    """        '<small>Upstream used by the public /dns-query endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
 """,
-    """        '<small>Upstream used by the public DoH endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
+    """        '<small>Upstream used by the public /dns-query endpoint. Must be HTTPS and must not point back to this Worker hostname.</small></div>' +
       '<div class="form-group pt-dns-connection"><label for="ptDnsEndpoint">Public DoH endpoint</label>' +
         '<input type="url" id="ptDnsEndpoint" readonly spellcheck="false" placeholder="Generated after first admin load">' +
         '<small>A unique 192-bit path is stored in KV and remains stable across restarts and deployments.</small></div>' +
