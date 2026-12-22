@@ -106,6 +106,16 @@
     resetButton.addEventListener('click', function () { window.resetConfigWithConfirm(); });
     sidebarFooter.insertBefore(resetButton, sidebarFooter.firstChild);
   }
+  if (sidebarFooter && typeof window.logout === 'function') {
+    var logoutButton = document.createElement('button');
+    logoutButton.type = 'button';
+    logoutButton.className = 'pt-side-action';
+    logoutButton.title = 'Sign out';
+    logoutButton.setAttribute('aria-label', 'Sign out');
+    logoutButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg>';
+    logoutButton.addEventListener('click', function () { window.logout(); });
+    sidebarFooter.appendChild(logoutButton);
+  }
   document.body.appendChild(sidebar);
 
   var $ = function (id) { return document.getElementById(id); };
