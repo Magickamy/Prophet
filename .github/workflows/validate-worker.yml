@@ -28,6 +28,8 @@ on:
       - "EDT/scripts/test-dns-config.py"
       - "EDT/scripts/apply-admin-dns-settings.py"
       - "EDT/scripts/test-admin-dns-settings.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/test-public-doh.py"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -131,6 +133,12 @@ jobs:
         run: python3 EDT/scripts/apply-admin-dns-settings.py
       - name: Test admin DNS runtime configuration
         run: python3 EDT/scripts/test-admin-dns-settings.py
+      - name: Apply public DoH endpoint
+        run: python3 EDT/scripts/apply-public-doh.py
+      - name: Verify public DoH patch idempotency
+        run: python3 EDT/scripts/apply-public-doh.py
+      - name: Test public DoH endpoint and recursion guard
+        run: python3 EDT/scripts/test-public-doh.py
       - name: Test XHTTP config and streaming invariants
         run: python3 EDT/scripts/test-xhttp-config.py
       - name: Test configurable DNS upstreams
