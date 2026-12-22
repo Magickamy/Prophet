@@ -6,6 +6,9 @@ on:
     paths:
       - ".github/workflows/deploy-magic-pages.yml"
       - "EDT/scripts/apply-admin-dns-settings.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-random-public-doh.py"
   workflow_dispatch:
 
 permissions:
@@ -47,6 +50,10 @@ jobs:
         run: |
           python3 EDT/scripts/apply-public-doh.py
           python3 EDT/scripts/apply-public-doh.py
+      - name: Apply randomized public DoH path
+        run: |
+          python3 EDT/scripts/apply-random-public-doh.py
+          python3 EDT/scripts/apply-random-public-doh.py
 
       - name: Validate exact Worker package
         run: |
@@ -55,6 +62,9 @@ jobs:
           python3 EDT/scripts/test-dns-config.py
           python3 EDT/scripts/test-admin-dns-settings.py
           python3 EDT/scripts/test-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
+          node --test EDT/scripts/test-admin-public-doh.mjs
           node --input-type=module --check < _worker.js
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
@@ -99,6 +109,7 @@ jobs:
           {
             echo "### Prophet Worker — Cloudflare Pages magic"
             echo "- Target: production / main"
-            echo "- DoH endpoint: /dns-query"
+            echo "- DoH endpoint: randomized 192-bit path stored in KV"
+            echo "- Connection: Cloudflare Anycast IPv4 + HTTPS/TLS 443 (SNI hostname)"
             echo "- Package: exact validated _worker.js"
           } >> "$GITHUB_STEP_SUMMARY"
