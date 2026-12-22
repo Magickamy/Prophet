@@ -3246,7 +3246,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
-	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
+	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节, 当前合包上限 = 合包目标最小字节;
 	const 更新合包目标 = (chunkBytes, now) => {
 		if (最近入队时间) {
 			const elapsed = Math.max(1, now - 最近入队时间);
@@ -3259,6 +3259,12 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		else if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
 		else if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
 		else 当前合包目标 = 上行合包目标字节;
+		// Merge up to the full 64 KiB per write only when the write pipeline is the bottleneck, i.e. when
+		// concurrent writes x current batch size / smoothed write latency cannot carry the ingress rate.
+		// The start threshold above is unchanged, so an idle queue never waits longer because of this.
+		const 写入毫秒 = 写入往返估计 ?? 0;
+		const 管线容量 = 写入毫秒 > 0 ? 连接参数.maxConcurrentWrites * 当前合包目标 / 写入毫秒 : Infinity;
+		当前合包上限 = 管线容量 < 入站速率EWMA ? 上行合包目标字节 : 当前合包目标;
 	};
 	let draining = false;
 	let closed = false;
@@ -3308,7 +3314,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 
 	const bundle = () => {
-		const packed = grain.合包(当前合包目标);
+		const packed = grain.合包(当前合包上限);
 		if (!packed) return null;
 		metrics.batches++;
 		metrics.batchBytes += packed.chunk.byteLength;
