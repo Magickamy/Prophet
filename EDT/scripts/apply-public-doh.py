@@ -18,6 +18,12 @@ def sub_once(pattern, replacement, label):
     source = updated
 
 helper = """
+function 创建公共DoH路径() {
+	const bytes = new Uint8Array(24);
+	crypto.getRandomValues(bytes);
+	return 'dns-query/' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function 处理公共DoH请求(request, env, runtimeConfig) {
 	const corsHeaders = {
 		'Access-Control-Allow-Origin': '*',
@@ -108,7 +114,7 @@ sub_once(
 )
 sub_once(
     r"^([ \t]*)const 访问路径 = url\.pathname\.slice\(1\)\.toLowerCase\(\);$",
-    lambda m: m.group(0) + "\n" + m.group(1) + "if (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);",
+    lambda m: m.group(0) + "\n" + m.group(1) + "if (DNS运行时配置.publicDohPath && 访问路径 === DNS运行时配置.publicDohPath) return await 处理公共DoH请求(request, env, DNS运行时配置);",
     "public DoH route",
 )
 sub_once(
@@ -118,17 +124,17 @@ sub_once(
 )
 sub_once(
     r"^([ \t]*)const dohOverride = typeof saved\.doh === 'string' && saved\.doh\.trim\(\) \? saved\.doh : null;$",
-    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;",
+    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;\n" + m.group(1) + "let publicDohPath = typeof saved.publicDohPath === 'string' && /^dns-query\\/[a-f0-9]{48}$/.test(saved.publicDohPath) ? saved.publicDohPath : null;\n" + m.group(1) + "if (!publicDohPath) {\n" + m.group(1) + "\tpublicDohPath = 创建公共DoH路径();\n" + m.group(1) + "\tawait env.KV.put('runtime:dns-config', JSON.stringify({ ...saved, publicDohPath, updatedAt: Date.now() }));\n" + m.group(1) + "}",
     "DoH upstream KV override",
 )
 sub_once(
     r"^([ \t]*)doh: dohOverride \|\| defaults\.doh,$\n([ \t]*)forwardingOverride: !!forwardingOverride,$\n([ \t]*)dohOverride: !!dohOverride$",
-    lambda m: m.group(1) + "doh: dohOverride || defaults.doh,\n" + m.group(1) + "dohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n" + m.group(2) + "forwardingOverride: !!forwardingOverride,\n" + m.group(3) + "dohOverride: !!dohOverride,\n" + m.group(3) + "dohUpstreamOverride: !!dohUpstreamOverride",
+    lambda m: m.group(1) + "doh: dohOverride || defaults.doh,\n" + m.group(1) + "dohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n" + m.group(1) + "publicDohPath,\n" + m.group(2) + "forwardingOverride: !!forwardingOverride,\n" + m.group(3) + "dohOverride: !!dohOverride,\n" + m.group(3) + "dohUpstreamOverride: !!dohUpstreamOverride",
     "DoH upstream admin response",
 )
 sub_once(
     r"^([ \t]*)const doh = body\.doh == null \? '' : String\(body\.doh\)\.trim\(\);$",
-    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();",
+    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();\n" + m.group(1) + "if (body.rotatePublicPath === true) {\n" + m.group(1) + "\tlet current = {};\n" + m.group(1) + "\ttry { const raw = await env.KV.get('runtime:dns-config'); if (raw) current = JSON.parse(raw) || {}; } catch (_) {}\n" + m.group(1) + "\tconst publicDohPath = 创建公共DoH路径();\n" + m.group(1) + "\tawait env.KV.put('runtime:dns-config', JSON.stringify({ ...current, publicDohPath, updatedAt: Date.now() }));\n" + m.group(1) + "\treturn new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });\n" + m.group(1) + "}\n" + m.group(1) + "const publicDohPath = (await readConfig()).publicDohPath;",
     "DoH upstream request input",
 )
 sub_once(
@@ -138,7 +144,7 @@ sub_once(
 )
 sub_once(
     r"^([ \t]*)doh: doh \|\| null,$\n([ \t]*)updatedAt: Date\.now\(\)$",
-    lambda m: m.group(1) + "doh: doh || null,\n" + m.group(1) + "dohUpstream: dohUpstream || null,\n" + m.group(2) + "updatedAt: Date.now()",
+    lambda m: m.group(1) + "doh: doh || null,\n" + m.group(1) + "dohUpstream: dohUpstream || null,\n" + m.group(1) + "publicDohPath,\n" + m.group(2) + "updatedAt: Date.now()",
     "Persist public DoH upstream",
 )
 
