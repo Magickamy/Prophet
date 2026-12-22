@@ -3139,8 +3139,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				() => {
 					const elapsed = performance.now() - writeStartedAt;
 					if (启用诊断) {
-						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-						记录WS延迟(writeLatency, elapsed);
+						if (启用诊断) {
+							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+							记录WS延迟(writeLatency, elapsed);
+						}
 					}
 					metrics.writeCount++;
 					metrics.writeDurationMs += elapsed;
@@ -3150,8 +3152,10 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 				error => {
 					const elapsed = performance.now() - writeStartedAt;
 					if (启用诊断) {
-						metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
-						记录WS延迟(writeLatency, elapsed);
+						if (启用诊断) {
+							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
+							记录WS延迟(writeLatency, elapsed);
+						}
 					}
 					metrics.writeCount++;
 					metrics.writeDurationMs += elapsed;
