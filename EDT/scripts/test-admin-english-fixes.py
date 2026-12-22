@@ -26,7 +26,7 @@ for key, value in required.items():
     assert dictionary.get(key) == value, f"Missing or incorrect translation: {key}"
 login = Path("EDT/login/index.html").read_text(encoding="utf-8")
 assert re.search(r'<html lang="en">', login), "Login page must declare English"
-assert not re.search(r'[\\u3400-\\u9fff]', login), "Login page still contains Chinese characters"
+assert not any("\u3400" <= ch <= "\u9fff" for ch in login), "Login page still contains Chinese characters"
 for required_text in ["PROPHET", "Sign in to Prophet", "Administrator password", "Continue to dashboard"]:
     assert required_text in login, f"Login UI missing: {required_text}"
 print("English admin/login localization checks passed.")
