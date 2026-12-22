@@ -15,5 +15,5 @@ replaceOnce("const 保持木马UDP反代下行 = !转发失败 && isDnsQuery && 
 replaceOnce("const 收尾WS显式传输 = () => {\n\t\tif (WS显式传输收尾已入队) return;", "const 收尾WS显式传输 = () => {\n\t\tif (WS显式传输收尾已入队) return;\n\t\tvoid vlessMuxManager?.close();",'WS Mux cleanup');
 function keepOneMuxDeclaration(startMarker,endMarker){const start=s.indexOf(startMarker),end=s.indexOf(endMarker,start+startMarker.length);if(start<0||end<0)throw new Error('Mux declaration range missing');let part=s.slice(start,end),seen=false;part=part.split('\n').filter(line=>{if(line.trim()==='let vlessMuxManager = null;'){if(seen)return false;seen=true;}return true;}).join('\n');s=s.slice(0,start)+part+s.slice(end);}
 keepOneMuxDeclaration('async function 处理gRPC请求(','async function 处理WS请求(');
-keepOneMuxDeclaration('async function 处理WS请求(','function 是有效WS早期数据');
+keepOneMuxDeclaration('async function 处理WS请求(','function 解析木马反代地址(address)');
 writeFileSync(file,s); console.log('Applied VLESS Mux.Cool TCP integration');
