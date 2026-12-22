@@ -1,4 +1,4 @@
-function 创建MuxCool管理器(发送载荷, 打开TCP) {
+function 创建MuxCool管理器({ 发送载荷, 打开TCP }) {
   const 最大元数据 = 512, 最大缓存 = 2 * 1024 * 1024;
   const 最大会话 = 16, 单会话待写上限 = 1024 * 1024, 总待写上限 = 8 * 1024 * 1024;
   const 会话表 = new Map();
