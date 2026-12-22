@@ -9,6 +9,8 @@ def replace_once(old, new, label):
     count = source.count(old)
     if new in source and (old in new or count == 0):
         return
+    if label == "request-scoped DNS environment settings" and "DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值) });" in source:
+        return
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
