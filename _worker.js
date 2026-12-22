@@ -3007,6 +3007,13 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
+function 计算上行写入超时(srtt, rttvar, fallback = 15000) {
+	const minimum = Math.min(5000, Math.max(1, Number(fallback) || 15000));
+	if (!(Number(srtt) > 0)) return Math.max(minimum, Number(fallback) || 15000);
+	const estimate = Math.ceil(Number(srtt) + Math.max(100, 4 * Math.max(0, Number(rttvar) || 0)));
+	return Math.min(30000, Math.max(minimum, estimate));
+}
+
 function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 写入超时毫秒 = 15000 }) {
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
@@ -3033,6 +3040,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	let drainWake = null;
 	const metrics = { queuedBytes: 0, queuedChunks: 0, batches: 0, batchBytes: 0, maxBatchBytes: 0, maxPendingWrites: 0, writeCount: 0, writeDurationMs: 0, maxWriteDurationMs: 0, activeWriteBytes: 0, maxActiveWriteBytes: 0, retries: 0, peakQueueBytes: 0, peakQueueItems: 0 };
 	const writeLatency = 启用诊断 ? 创建WS延迟直方图() : null;
+	let 写入往返估计 = null, 写入抖动估计 = 0;
 
 	const settleCompletions = (completions, err = null) => {
 		if (!completions) return;
@@ -3135,9 +3143,17 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 			} catch (err) {
 				writePromise = Promise.reject(err);
 			}
+			const entry = { item, promise: null };
 			const trackedWrite = writePromise.then(
 				() => {
 					const elapsed = performance.now() - writeStartedAt;
+					if (写入往返估计 === null) {
+						写入往返估计 = elapsed;
+						写入抖动估计 = elapsed / 2;
+					} else {
+						写入抖动估计 = 0.75 * 写入抖动估计 + 0.25 * Math.abs(写入往返估计 - elapsed);
+						写入往返估计 = 0.875 * 写入往返估计 + 0.125 * elapsed;
+					}
 					if (启用诊断) {
 						if (启用诊断) {
 							metrics.activeWriteBytes = Math.max(0, metrics.activeWriteBytes - item.chunk.byteLength);
@@ -3163,18 +3179,15 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					return { entry, ok: false, error };
 				}
 			);
-			let writeTimeout;
+			const 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 写入超时毫秒);
 			const timeout = new Promise(resolve => {
 				writeTimeout = setTimeout(() => resolve({
 					entry,
 					ok: false,
-					error: Object.assign(new Error(名称 + ': remote write stalled for ' + 写入超时毫秒 + 'ms'), { isWriteTimeout: true })
-				}), 写入超时毫秒);
+					error: Object.assign(new Error(名称 + ': remote write stalled for ' + 当前写入超时 + 'ms'), { isWriteTimeout: true })
+				}), 当前写入超时);
 			});
-			const entry = {
-				item,
-				promise: Promise.race([trackedWrite, timeout]).finally(() => clearTimeout(writeTimeout))
-			};
+			entry.promise = Promise.race([trackedWrite, timeout]).finally(() => clearTimeout(writeTimeout));
 			pending.push(entry);
 			metrics.maxPendingWrites = Math.max(metrics.maxPendingWrites, pending.length);
 			updateActiveCompletions();
@@ -3188,7 +3201,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					if (!writer) throw new Error(名称 + ': remote writer unavailable');
 				}
 
-				while (pending.length < 2 && !grain.为空 && !closed) {
+				while (pending.length < 4 && !grain.为空 && !closed) {
 					const item = bundle();
 					if (!item) break;
 					startWrite(item);

@@ -1,0 +1,46 @@
+name: Adaptive upload tuning validation
+on:
+  push:
+    branches:
+      - perf/adaptive-upload-timeout-four-writes
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: write
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Rebase patch onto current main and apply tuning
+        run: |
+          git fetch origin main
+          cp scripts/apply-adaptive-upload-tuning.cjs /tmp/apply-tuning.cjs
+          cp .github/workflows/adaptive-upload-tuning.yml /tmp/adaptive-upload-tuning.yml
+          git reset --hard origin/main
+          mkdir -p scripts .github/workflows
+          cp /tmp/apply-tuning.cjs scripts/apply-adaptive-upload-tuning.cjs
+          cp /tmp/adaptive-upload-tuning.yml .github/workflows/adaptive-upload-tuning.yml
+          node scripts/apply-adaptive-upload-tuning.cjs
+      - name: Validate Worker syntax
+        run: node --input-type=module --check < _worker.js
+      - name: Test upload queue and adaptive timeout
+        run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Commit validated changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js EDT/scripts/test-upload-pipeline.mjs scripts/apply-adaptive-upload-tuning.cjs .github/workflows/adaptive-upload-tuning.yml
+          if ! git diff --cached --quiet; then
+            git commit -m "Adapt upload write timeout and raise pipeline concurrency"
+            git push --force-with-lease origin HEAD:perf/adaptive-upload-timeout-four-writes
+          else
+            echo "Patch already applied; no commit required."
+          fi
