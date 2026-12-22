@@ -46,6 +46,12 @@ s = s.replace(
   "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 写入超时毫秒 = 15000 }) {",
   "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {"
 );
+const queueInit = "function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {\n\tconst grain = 创建Grain收纳器(上行合包目标字节, true);";
+const queueInitWithNormalization = queueInit.replace("\\n\\tconst grain", "\\n\\t连接参数 = 规范化连接参数(连接参数);\\n\\tconst grain");
+if (!s.includes("连接参数 = 规范化连接参数(连接参数);")) {
+  if (!s.includes(queueInit)) throw new Error("queue initialization insertion anchor missing");
+  s = s.replace(queueInit, queueInitWithNormalization);
+}
 s = s.replace(
   "写入抖动估计 = 0.75 * 写入抖动估计 + 0.25 * Math.abs(写入往返估计 - elapsed);\n\t\t\t\t\t\t写入往返估计 = 0.875 * 写入往返估计 + 0.125 * elapsed;",
   "写入抖动估计 = (1 - 连接参数.jitterSmoothing) * 写入抖动估计 + 连接参数.jitterSmoothing * Math.abs(写入往返估计 - elapsed);\n\t\t\t\t\t\t写入往返估计 = (1 - 连接参数.rttSmoothing) * 写入往返估计 + 连接参数.rttSmoothing * elapsed;"
