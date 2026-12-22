@@ -20,7 +20,7 @@ test('admin exposes independent public DoH upstream provider and custom input', 
   assert.match(js, /renderDohConnection\(data\)/);
   assert.match(js, /cloudflare-dns\.com\/dns-query/);
   assert.match(js, /rotatePublicPath:true/);
-  assert.match(js, /KV updates propagate across Cloudflare edge locations/);
+  assert.match(js, /Edge locations may need a short time to receive the new KV value/);
   assert.match(js, /SNI\/Host/);
 });
 
