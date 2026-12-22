@@ -114,7 +114,7 @@ replace_once(
 
 # Add a distinct upstream field to the existing authenticated DNS admin API.
 replace_once(
-    "\t\t\t\t\t\t\tdoh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query'\n",
+    "\t\t\t\t\t\tdoh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query'\n",
     "\t\t\t\t\t\t\tdoh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query',\n\t\t\t\t\t\t\tdohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'\n",
     "DoH upstream default",
 )
