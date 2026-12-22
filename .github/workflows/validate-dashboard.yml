@@ -10,7 +10,7 @@ on:
       - "EDT/admin/dashboard-theme.js"
       - "EDT/scripts/test-dashboard-ui.mjs"
       - "EDT/scripts/apply-admin-public-doh.py"
-      - "EDT/scripts/test-admin-public-doh.mjs"
+      - "EDT/scripts/test-admin-public-doh.mjs"\n      - "EDT/scripts/apply-admin-english-fixes.py"\n      - "EDT/scripts/test-admin-english-fixes.py"\n      - "EDT/login/index.html"\n      - ".github/workflows/validate-dashboard.yml"
       - ".github/workflows/validate-dashboard.yml"
   pull_request:
     branches:
@@ -39,13 +39,17 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Apply public DoH admin controls
+      - name: Build dashboard and English localization assets
         run: |
           python3 EDT/scripts/apply-admin-public-doh.py
           python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-english-fixes.py
+          python3 EDT/scripts/apply-admin-english-fixes.py
       - name: Validate dashboard JavaScript
         run: node --check EDT/admin/dashboard-theme.js
       - name: Test preserved admin controls and dashboard features
         run: node --test EDT/scripts/test-dashboard-ui.mjs
       - name: Test public DoH admin controls
         run: node --test EDT/scripts/test-admin-public-doh.mjs
+      - name: Test English admin and login
+        run: python3 EDT/scripts/test-admin-english-fixes.py
