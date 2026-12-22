@@ -100,3 +100,28 @@ test('login uses the same English-first visual system without legacy overlays', 
   assert.doesNotMatch(login, /background-iframe|blur-overlay|ir-modal|cdn-cgi\/trace/);
   assert.doesNotMatch(login, /[\u3400-\u9fff]/);
 });
+
+test('English dictionary covers remaining Chinese UI strings emitted by admin scripts', () => {
+  const match = html.match(/<script type="application\/json" id="edt-en-dictionary">(.*?)<\/script>/s);
+  assert.ok(match, 'English dictionary must exist');
+  const dictionary = JSON.parse(match[1]);
+  const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length);
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(item => item[1]).join('\n');
+  const candidates = new Set();
+  for (const item of scripts.matchAll(/(['"\x60])((?:\\.|(?!\1)[\s\S])*?)\1/g)) {
+    const value = item[2].replace(/\\n/g, ' ').replace(/\\t/g, ' ').replace(/\s+/g, ' ').trim();
+    if (value && value.length < 220 && /[\u3400-\u9fff]/.test(value)) candidates.add(value);
+  }
+  function translated(value) {
+    const original = value.replace(/\s+/g, ' ').trim();
+    if (Object.prototype.hasOwnProperty.call(dictionary, original)) return dictionary[original];
+    let result = original;
+    for (const key of keys) {
+      if (key.length > 2 && result.includes(key)) result = result.split(key).join(dictionary[key]);
+    }
+    return result;
+  }
+  const unresolved = [...candidates].filter(value => /[\u3400-\u9fff]/.test(translated(value)));
+  assert.deepEqual(unresolved, [], 'Untranslated admin UI strings: ' + unresolved.slice(0, 40).join(' | '));
+});
