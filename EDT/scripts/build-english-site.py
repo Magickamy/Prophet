@@ -57,12 +57,12 @@ def main():
         source = re.sub(r'(<html\b[^>]*\blang=)["\'][^"\']*["\']', r'\1"en"', source, count=1, flags=re.I)
         if path.name == "index.html" and path.parent.name in ("login", "noADMIN", "noKV"):
             css_tag = '<link rel="stylesheet" href="../admin/auth-theme.css">'
-            if not re.search(r'<link\\b[^>]*href=["\\'][^"\\']*auth-theme\\.css', source, re.I):
+            if css_tag not in source:
                 source = re.sub(r"</head\s*>", css_tag + "\n</head>", source, count=1, flags=re.I)
             script_src = "../admin/language-en.js"
         else:
             script_src = "./language-en.js"
-        if not re.search(r'<script\\b[^>]*src=["\\'][^"\\']*language-en\\.js', source, re.I):
+        if f'src="{script_src}"' not in source:
             source = re.sub(r"</body\s*>", f'<script src="{script_src}" defer></script>\n</body>', source, count=1, flags=re.I)
         path.write_text(source, encoding="utf-8")
     print("All admin, login and configuration-error pages now share the English UI layer.")
