@@ -94,6 +94,7 @@
 
   var header = container.querySelector('.header');
   if (header) header.remove();
+  container.insertBefore(dashboard, container.firstChild);
   var legacyModules = Array.from(container.querySelectorAll(':scope > .module'));
   legacyModules.forEach(function (module) {
     if (module !== dashboard && module !== sidebar) sectionsHost.appendChild(module);
