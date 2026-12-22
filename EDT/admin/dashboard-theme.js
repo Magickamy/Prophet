@@ -95,6 +95,17 @@
     '</nav><div class="pt-sidebar-separator"></div><div class="pt-sidebar-footer">' +
     '<button type="button" class="pt-side-action" id="ptThemeToggle" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/></svg></button>' +
     '<button type="button" class="pt-side-action" id="ptTopButton" title="Back to top" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>';
+  var sidebarFooter = sidebar.querySelector('.pt-sidebar-footer');
+  if (sidebarFooter && typeof window.resetConfigWithConfirm === 'function') {
+    var resetButton = document.createElement('button');
+    resetButton.type = 'button';
+    resetButton.className = 'pt-side-action';
+    resetButton.title = 'Reset configuration';
+    resetButton.setAttribute('aria-label', 'Reset configuration');
+    resetButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8.3"/><path d="M3 3v5.3h5.3M12 7v5l3 2"/></svg>';
+    resetButton.addEventListener('click', function () { window.resetConfigWithConfirm(); });
+    sidebarFooter.insertBefore(resetButton, sidebarFooter.firstChild);
+  }
   document.body.appendChild(sidebar);
 
   var $ = function (id) { return document.getElementById(id); };
