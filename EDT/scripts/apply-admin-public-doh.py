@@ -3,6 +3,15 @@ from pathlib import Path
 path = Path("EDT/admin/dashboard-theme.js")
 source = path.read_text(encoding="utf-8")
 
+# The unified dashboard may already contain the complete public DoH UI.
+if all(marker in source for marker in (
+    'ptDnsEndpoint', 'ptDnsIPv4', 'ptDnsTLS', 'ptDnsRotatePath',
+    'renderDohConnection', 'rotatePublicDohPath',
+    "setupDnsProviderPicker('doh', 'ptDnsPublicDohProvider', 'ptDnsPublicDoh')",
+)):
+    print("Public DoH admin controls already present; patch is idempotent.")
+    raise SystemExit(0)
+
 def replace_once(old, new, label):
     global source
     if new in source:
