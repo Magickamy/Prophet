@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+const { readFileSync, writeFileSync } = require('node:fs');
 const file='_worker.js'; let s=readFileSync(file,'utf8');
 function replaceOnce(oldText,newText,label){const n=s.split(oldText).length-1;if(n!==1)throw new Error(label+' anchor count='+n);s=s.replace(oldText,newText);}
 const helper = [
