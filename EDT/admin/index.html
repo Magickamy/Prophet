@@ -28342,8 +28342,10 @@
 
 			if (!socksEnabled) {
 				setProxyModeSelection('auto');
-				document.getElementById('proxyIP').value = currentConfig.反代?.PROXYIP || '';
-				document.getElementById('autoProxy').checked = (currentConfig.反代?.PROXYIP === 'auto');
+const proxyIPInput = document.getElementById('proxyIP');
+				const autoProxyCheckbox = document.getElementById('autoProxy');
+				if (proxyIPInput) proxyIPInput.value = currentConfig.反代?.PROXYIP || '';
+				if (autoProxyCheckbox) autoProxyCheckbox.checked = (currentConfig.反代?.PROXYIP === 'auto');
 			} else {
 				setProxyModeSelection(socksEnabled);
 				populateProxyProtocolFromConfig(getSelectedProxyProtocol());
@@ -29756,7 +29758,11 @@
 
 		function renderUI() {
 			// 标题
-			document.getElementById('pageTitle').textContent = (currentConfig.优选订阅生成?.SUBNAME || 'edgetunnel') + ' 设置页面';
+			const pageTitle = (currentConfig.优选订阅生成?.SUBNAME || 'edgetunnel') + ' 设置页面';
+			// The legacy header is removed by dashboard-theme.js; update the browser title instead.
+			document.title = pageTitle;
+			const pageTitleElement = document.getElementById('pageTitle');
+			if (pageTitleElement) pageTitleElement.textContent = pageTitle;
 
 			// 检查 CF 使用情况并显示模块
 			const cfUsageModule = document.getElementById('cfUsageModule');
@@ -29859,7 +29865,7 @@
 
 			// 检查"完整节点路径"字段是否存在，判断PATH是否可编辑
 			const nodePathInput = document.getElementById('nodePATH');
-			if (currentConfig['完整节点路径'] !== undefined) {
+			if (nodePathInput && currentConfig['完整节点路径'] !== undefined) {
 				// 存在该字段，表示后端支持编辑PATH，移除readonly属性
 				nodePathInput.removeAttribute('readonly');
 				nodePathInput.title = '节点的伪装路径';
@@ -29869,6 +29875,8 @@
 				nodePathInput.setAttribute('readonly', '');
 				nodePathInput.title = '节点的伪装路径 仅可通过 \'PATH\'环境变量 进行修改';
 				nodePathInput.onchange = null;
+			} else {
+				console.warn('[Prophet config] Missing dashboard element: nodePATH');
 			}
 
 			// 检查Fingerprint字段是否存在
@@ -30058,7 +30066,12 @@
 		}
 
 		function updateIPMode() {
-			const mode = document.getElementById('ipMode').value;
+			const modeSelect = document.getElementById('ipMode');
+			if (!modeSelect) {
+				console.warn('[Prophet config] IP mode control unavailable; skipping IP mode rendering.');
+				return;
+			}
+			const mode = modeSelect.value;
 
 			const sections = {
 				'random': document.getElementById('randomIPSection'),
@@ -32925,6 +32938,10 @@
 		function syncFingerprintSelectFromConfig() {
 			const fingerprintGroup = document.getElementById('fingerprintGroup');
 			const fingerprintSelect = document.getElementById('fingerprint');
+			if (!fingerprintGroup || !fingerprintSelect) {
+				console.warn('[Prophet config] Fingerprint controls unavailable; skipping optional field.');
+				return;
+			}
 			if (currentConfig['Fingerprint'] == undefined) {
 				fingerprintGroup.style.setProperty('display', 'none', 'important');
 			} else {
@@ -32936,6 +32953,10 @@
 		function syncALPNSelectFromConfig() {
 			// 检查ALPN字段是否存在并回显
 			const alpnSelect = document.getElementById('alpn');
+			if (!alpnSelect) {
+				console.warn('[Prophet config] ALPN control unavailable; skipping optional field.');
+				return;
+			}
 			if (currentConfig['ALPN'] !== undefined) {
 				const alpnValue = String(currentConfig['ALPN'] || '');
 				// 非预设值时动态追加option，避免丢失用户已有配置（遍历比对，避免特殊字符导致选择器异常）
@@ -34520,7 +34541,10 @@
 		function populateSubConfigSelect() {
 			const select = document.getElementById('subConfigSelect');
 			const customInput = document.getElementById('subConfigCustomInput');
-			if (!select) return; // 元素还不存在，等待后续调用
+			if (!select || !customInput) {
+				console.warn('[Prophet config] Subscription conversion controls incomplete; skipping preset rendering.');
+				return;
+			}
 
 			// 始终添加"自定义"选项作为第一项
 			select.innerHTML = '<option value="custom">&nbsp;&nbsp;&nbsp;&nbsp;自定义</option>';
@@ -34590,7 +34614,9 @@
 		// 自定义输入框变化时的处理
 		function onSubConfigCustomInput() {
 			const customInput = document.getElementById('subConfigCustomInput');
-			document.getElementById('subConfig').value = customInput.value;
+			const subConfigInput = document.getElementById('subConfig');
+			if (!customInput || !subConfigInput) return;
+			subConfigInput.value = customInput.value;
 			markModified('convert');
 		}
 
