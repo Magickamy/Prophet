@@ -57,10 +57,16 @@ jobs:
         with:
           enablement: true
 
+      - name: Prepare public site assets
+        run: |
+          mkdir -p pages-site
+          cp -a EDT/. pages-site/
+          rm -rf pages-site/scripts
+
       - name: Upload EDT site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./EDT
+          path: ./pages-site
 
       - name: Deploy to GitHub Pages
         id: deployment
