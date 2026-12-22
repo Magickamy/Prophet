@@ -11,7 +11,7 @@ test('admin exposes independent public DoH upstream provider and custom input', 
   assert.match(js, /DNS_DOH_UPSTREAM_URL/);
   assert.equal((js.match(/setupDnsProviderPicker\('doh', 'ptDnsPublicDohProvider'/g) || []).length, 1, 'public DoH provider picker must be registered exactly once');
   assert.match(js, /setupDnsProviderPicker\('doh', 'ptDnsPublicDohProvider', 'ptDnsPublicDoh'\)/);
-  assert.match(js, /dohUpstream:\s*reset \? '' : \$\('ptDnsPublicDoh'\)\.value\.trim\(\)/);
+  assert.match(js, /dohUpstream:\s*reset \? '' : getInputValue\('ptDnsPublicDoh'\)/);
   assert.match(js, /data\.dohUpstream/);
   assert.match(js, /must not point back to this Worker hostname/);
   for (const id of ['ptDnsEndpoint','ptDnsIPv4','ptDnsTLS','ptDnsRotatePath']) {
