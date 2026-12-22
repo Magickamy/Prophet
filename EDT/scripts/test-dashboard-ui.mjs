@@ -60,7 +60,8 @@ test('dashboard interaction script is outside inert HTML templates', () => {
 
 
 test('admin dashboard exposes authenticated runtime DNS resolver controls', () => {
-  for (const id of ['ptDnsSettingsModule','ptDnsForward','ptDnsDoh','ptDnsSave','ptDnsReset','ptDnsStatus']) {
+  assert.match(js, /dnsModule\.id = 'ptDnsSettingsModule'/);
+  for (const id of ['ptDnsForward','ptDnsDoh','ptDnsSave','ptDnsReset','ptDnsStatus']) {
     assert.ok(js.includes('id="' + id + '"') || js.includes("id='" + id + "'"), 'missing DNS control: ' + id);
   }
   assert.match(js, /\/admin\/dns-config/);
