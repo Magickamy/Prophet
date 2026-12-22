@@ -35,6 +35,7 @@ replace_once(
       '<div class="form-group pt-dns-connection"><label for="ptDnsTLS">TLS / SNI connection</label>' +
         '<input type="text" id="ptDnsTLS" readonly spellcheck="false" placeholder="HTTPS · port 443">' +
         '<small>Use the hostname as TLS SNI and HTTP Host. The Pages Worker accepts DoH over HTTPS, not raw DNS on port 53.</small></div>' +
+      '<div class="pt-dns-actions"><button type="button" class="btn btn-secondary" id="ptDnsRotatePath">Rotate public DoH path</button></div>' +
 """,
     "public DoH admin field",
 )
@@ -52,6 +53,7 @@ replace_once(
 )
 
 replace_once(
+    "      $('ptDnsDoh').value = data.doh || '';\n      $('ptDnsPublicDoh').value = data.dohUpstream || '';\n      setDnsStatus('Loaded from ' +",
     "      $('ptDnsDoh').value = data.doh || '';\n      $('ptDnsPublicDoh').value = data.dohUpstream || '';\n      renderDohConnection(data);\n      setDnsStatus('Loaded from ' +",
     "load public DoH upstream",
 )
