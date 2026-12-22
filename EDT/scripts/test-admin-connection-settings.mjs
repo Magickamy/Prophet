@@ -11,9 +11,9 @@ test('admin Connection module exposes every runtime upload parameter', () => {
     'ptConnRttMultiplier','ptConnJitterFloor','ptConnRttSmoothing','ptConnJitterSmoothing'
   ]) assert.ok(admin.includes('id="' + id + '"'), 'missing admin control: ' + id);
   assert.match(admin, /fetch\('\/admin\/connection-config'/);
-  assert.match(admin, /body\.maxConcurrentWrites/);
+  assert.match(admin, /maxConcurrentWrites:'ptConnConcurrency'/);
   assert.match(admin, /Restore defaults/);
-  assert.match(admin, /label>Connection</);
+  assert.match(admin, /module-label[^>]*>Connection</);
 });
 
 test('Worker reads and persists authenticated runtime connection settings', () => {
