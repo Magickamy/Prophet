@@ -368,5 +368,4 @@ html:not(.dark-mode) .module textarea { background:rgba(255,255,255,.85)!importa
   .pt-sections > .module { padding:16px!important; border-radius:17px!important; }
   .pt-sections .module button { max-width:100%; }
   .pt-sidebar-footer { display:flex!important; }
-  #ptLogout { display:none!important; }
 }
