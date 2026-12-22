@@ -13,6 +13,7 @@ def replace_once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
 
+# Runtime DNS settings are packaged into the Pages Worker release.
 # Load dynamic DNS overrides from KV on each request. Environment variables remain
 # the fallback, so an empty admin field restores the environment/default setting.
 replace_once(
