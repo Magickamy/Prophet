@@ -1,0 +1,39 @@
+name: Worker runtime tests (workerd)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-worker-runtime.mjs"
+      - ".github/workflows/worker-runtime-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/test-worker-runtime.mjs"
+      - ".github/workflows/worker-runtime-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install Miniflare (local workerd, no Cloudflare account needed)
+        run: npm install --no-save --no-audit --no-fund miniflare@4.20260730.0
+      - name: Worker syntax
+        run: node --input-type=module --check < _worker.js
+      - name: Run the real Worker in workerd (upgrade, VLESS TCP, Mux.Cool, gRPC)
+        run: node --test EDT/scripts/test-worker-runtime.mjs
