@@ -60,11 +60,11 @@ function createSocket(host, writes, options = {}) {
 
 test("handles fragmented New frames and preserves TCP target metadata", async () => {
   const targets = [];
-  const manager = api.create(async (host, port) => {
+  const manager = api.create(async () => {}, async (host, port) => {
     targets.push({ host, port });
     const writes = [];
     return createSocket(host, writes);
-  }, async () => {});
+  });
   const frame = newFrame(7, "example.org", 443, new Uint8Array([1, 2, 3]));
   manager.feed(frame.subarray(0, 3));
   assert.equal(manager.stats().sessions, 0);
@@ -77,12 +77,12 @@ test("handles fragmented New frames and preserves TCP target metadata", async ()
 
 test("isolates concurrent sessions, preserves FIFO, and closes only the requested session", async () => {
   const sockets = new Map(), outbound = [];
-  const manager = api.create(async (host) => {
+  const manager = api.create(async frame => outbound.push(Array.from(frame)), async (host) => {
     const writes = [];
     const socket = createSocket(host, writes);
     sockets.set(host, { socket, writes });
     return socket;
-  }, async frame => outbound.push(Array.from(frame)));
+  });
   manager.feed(newFrame(1, "one.test"));
   manager.feed(newFrame(2, "two.test"));
   await tick();
@@ -105,11 +105,11 @@ test("a stalled session writer does not block another session", async () => {
   let releaseSlow;
   const slowGate = new Promise(resolve => { releaseSlow = resolve; });
   const writes = new Map();
-  const manager = api.create(async host => {
+  const manager = api.create(async () => {}, async host => {
     const output = [];
     writes.set(host, output);
     return createSocket(host, output, { slow: host === "slow.test" ? slowGate : null });
-  }, async () => {});
+  });
   manager.feed(newFrame(10, "slow.test"));
   manager.feed(newFrame(11, "fast.test"));
   await tick();
@@ -125,7 +125,7 @@ test("a stalled session writer does not block another session", async () => {
 });
 
 test("rejects malformed metadata and non-TCP New sessions", () => {
-  const manager = api.create(async () => { throw new Error("should not connect"); }, async () => {});
+  const manager = api.create(async () => {}, async () => { throw new Error("should not connect"); });
   assert.throws(() => manager.feed(new Uint8Array([0, 3, 0, 1, 1])), /metadata length/);
   const domain = new TextEncoder().encode("dns.test");
   const metadata = new Uint8Array([0, 1, 1, 0, 2, 0, 53, 2, domain.length, ...domain]);
@@ -134,7 +134,7 @@ test("rejects malformed metadata and non-TCP New sessions", () => {
 });
 
 test("enforces the per-carrier session cap", async () => {
-  const manager = api.create(async host => createSocket(host, []), async () => {});
+  const manager = api.create(async () => {}, async host => createSocket(host, []));
   for (let id = 1; id <= 16; id++) manager.feed(newFrame(id, "host" + id + ".test"));
   assert.throws(() => manager.feed(newFrame(17, "overflow.test")), /session limit/);
   await manager.close();
