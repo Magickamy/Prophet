@@ -20,6 +20,8 @@ on:
       - "EDT/scripts/test-admin-dns-settings.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/test-admin-public-doh.mjs"
 
 permissions:
   contents: write
@@ -73,6 +75,7 @@ jobs:
           python3 EDT/scripts/test-admin-dns-settings.py
           python3 EDT/scripts/test-public-doh.py
           node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-admin-public-doh.mjs
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
           node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
