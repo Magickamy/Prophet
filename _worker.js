@@ -142,6 +142,15 @@ export default {
 				console.warn('[DNS配置] 无法读取运行时配置，回退环境变量:', error?.message || error);
 			}
 		}
+		let 连接运行时配置 = { ...默认连接参数 };
+		if (env.KV && typeof env.KV.get === 'function') {
+			try {
+				const raw连接配置 = await env.KV.get('runtime:connection-config');
+				if (raw连接配置) 连接运行时配置 = 规范化连接参数(JSON.parse(raw连接配置));
+			} catch (error) {
+				console.warn('[连接配置] 无法读取运行时配置，使用默认参数:', error?.message || error);
+			}
+		}
 		const DNS上游配置值 = typeof DNS运行时配置.forwarding === 'string' && DNS运行时配置.forwarding.trim()
 			? DNS运行时配置.forwarding : env.DNS_FORWARD_UPSTREAM;
 		const DNSDoH配置值 = typeof DNS运行时配置.doh === 'string' && DNS运行时配置.doh.trim()
@@ -254,7 +263,33 @@ export default {
 					const authCookie = cookies.split(';').find(c => c.trim().startsWith('auth='))?.split('=')[1];
 					// 没有cookie或cookie错误，跳转到/login页面
 					if (!authCookie || authCookie !== await MD5MD5(UA + 加密秘钥 + 管理员密码)) return new Response('重定向中...', { status: 302, headers: { 'Location': '/login' } });
-					if (访问路径 === 'admin/dns-config') {
+					if (访问路径 === 'admin/connection-config') {
+						const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
+						if (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
+						const readConfig = async () => {
+							const raw = await env.KV.get('runtime:connection-config');
+							return { ...规范化连接参数(raw ? JSON.parse(raw) : {}), override: !!raw };
+						};
+						if (request.method === 'GET') {
+							try { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); }
+							catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers }); }
+						}
+						if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405, headers: { ...headers, 'Allow': 'GET, POST' } });
+						try {
+							const body = await request.json();
+							if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
+							if (body.reset === true) {
+								if (typeof env.KV.delete === 'function') await env.KV.delete('runtime:connection-config');
+								else await env.KV.put('runtime:connection-config', JSON.stringify({}));
+								return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
+							}
+							const config = 规范化连接参数(body);
+							await env.KV.put('runtime:connection-config', JSON.stringify({ ...config, updatedAt: Date.now() }));
+							return new Response(JSON.stringify({ success: true, ...config, override: true }), { status: 200, headers });
+						} catch (error) {
+							return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers });
+						}
+					} else if (访问路径 === 'admin/dns-config') {
 						const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
 						const defaults = {
 							forwarding: env.DNS_FORWARD_UPSTREAM || '8.8.4.4:53',
@@ -1362,7 +1397,8 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {
 					await remoteConnWrapper.retryConnect();
 				},
 				关闭连接,
-				名称: 'gRPC上行'
+				名称: 'gRPC上行',
+				连接参数: 连接运行时配置
 			});
 
 			const 写入远端 = async (payload, allowRetry = true) => {
@@ -1624,7 +1660,8 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 		},
 		关闭连接: err => 处理WS显式传输错误(err),
 		名称: 'WS上行',
-		启用诊断: WS诊断日志打印
+		启用诊断: WS诊断日志打印,
+		连接参数: 连接运行时配置
 	});
 
 	const 写入远端 = async (chunk, allowRetry = true) => {
@@ -3007,14 +3044,38 @@ function 创建上行Grain合包流(目标字节 = 上行合包目标字节) {
 	};
 }
 
-function 计算上行写入超时(srtt, rttvar, fallback = 15000) {
-	const minimum = Math.min(5000, Math.max(1, Number(fallback) || 15000));
-	if (!(Number(srtt) > 0)) return Math.max(minimum, Number(fallback) || 15000);
-	const estimate = Math.ceil(Number(srtt) + Math.max(100, 4 * Math.max(0, Number(rttvar) || 0)));
-	return Math.min(30000, Math.max(minimum, estimate));
+const 默认连接参数 = Object.freeze({
+	maxConcurrentWrites: 4, initialTimeoutMs: 15000, minTimeoutMs: 5000,
+	maxTimeoutMs: 30000, rttMultiplier: 4, jitterFloorMs: 100,
+	rttSmoothing: 0.125, jitterSmoothing: 0.25
+});
+function 规范化连接参数(input = {}) {
+	const number = (key, fallback, min, max, integer = false) => {
+		const value = Number(input?.[key]);
+		const safe = Number.isFinite(value) ? value : fallback;
+		const bounded = Math.min(max, Math.max(min, safe));
+		return integer ? Math.round(bounded) : bounded;
+	};
+	const minTimeoutMs = number('minTimeoutMs', 默认连接参数.minTimeoutMs, 250, 30000, true);
+	const maxTimeoutMs = number('maxTimeoutMs', 默认连接参数.maxTimeoutMs, minTimeoutMs, 60000, true);
+	return {
+		maxConcurrentWrites: number('maxConcurrentWrites', 默认连接参数.maxConcurrentWrites, 1, 8, true),
+		minTimeoutMs, maxTimeoutMs,
+		initialTimeoutMs: number('initialTimeoutMs', 默认连接参数.initialTimeoutMs, minTimeoutMs, maxTimeoutMs, true),
+		rttMultiplier: number('rttMultiplier', 默认连接参数.rttMultiplier, 1, 8),
+		jitterFloorMs: number('jitterFloorMs', 默认连接参数.jitterFloorMs, 10, 2000, true),
+		rttSmoothing: number('rttSmoothing', 默认连接参数.rttSmoothing, 0.01, 0.5),
+		jitterSmoothing: number('jitterSmoothing', 默认连接参数.jitterSmoothing, 0.01, 0.5)
+	};
+}
+function 计算上行写入超时(srtt, rttvar, settings = 默认连接参数) {
+	const config = 规范化连接参数(settings);
+	if (!(Number(srtt) > 0)) return config.initialTimeoutMs;
+	const estimate = Math.ceil(Number(srtt) + Math.max(config.jitterFloorMs, config.rttMultiplier * Math.max(0, Number(rttvar) || 0)));
+	return Math.min(config.maxTimeoutMs, Math.max(config.minTimeoutMs, estimate));
 }
 
-function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 写入超时毫秒 = 15000 }) {
+function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 释放写入器, 重试连接, 关闭连接, 名称 = '上行队列', 启用诊断 = false, 连接参数 = 默认连接参数 }) {
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
@@ -3151,8 +3212,8 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 						写入往返估计 = elapsed;
 						写入抖动估计 = elapsed / 2;
 					} else {
-						写入抖动估计 = 0.75 * 写入抖动估计 + 0.25 * Math.abs(写入往返估计 - elapsed);
-						写入往返估计 = 0.875 * 写入往返估计 + 0.125 * elapsed;
+						写入抖动估计 = (1 - 连接参数.jitterSmoothing) * 写入抖动估计 + 连接参数.jitterSmoothing * Math.abs(写入往返估计 - elapsed);
+						写入往返估计 = (1 - 连接参数.rttSmoothing) * 写入往返估计 + 连接参数.rttSmoothing * elapsed;
 					}
 					if (启用诊断) {
 						if (启用诊断) {
@@ -3179,7 +3240,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					return { entry, ok: false, error };
 				}
 			);
-			const 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 写入超时毫秒);
+			const 当前写入超时 = 计算上行写入超时(写入往返估计, 写入抖动估计, 连接参数);
 			const timeout = new Promise(resolve => {
 				writeTimeout = setTimeout(() => resolve({
 					entry,
@@ -3201,7 +3262,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 					if (!writer) throw new Error(名称 + ': remote writer unavailable');
 				}
 
-				while (pending.length < 4 && !grain.为空 && !closed) {
+				while (pending.length < 连接参数.maxConcurrentWrites && !grain.为空 && !closed) {
 					const item = bundle();
 					if (!item) break;
 					startWrite(item);
