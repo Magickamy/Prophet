@@ -62,7 +62,7 @@ test("a stalled writer in one session does not block another",async()=>{
   assert.deepEqual(writes.get("fast.test"),[2]);assert.deepEqual(writes.get("slow.test"),[]);
   release();await tick();assert.deepEqual(writes.get("slow.test"),[1]);await m.close();
 });
-test("rejects malformed metadata and non-TCP New frames",()=>{
+test("rejects malformed metadata and non-TCP New frames",async()=>{
   const bad=manager(async()=>{throw Error("unused");});
   assert.throws(()=>bad.feed(new Uint8Array([0,3,0,1,1])),/metadata length/);
   const tcpOnly=manager(async()=>{throw Error("must reject before dial");});
