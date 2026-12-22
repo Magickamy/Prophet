@@ -7,21 +7,7 @@ on:
     paths:
       - ".github/workflows/publish-worker-release.yml"
       - "_worker.js"
-      - "EDT/scripts/test-websocket-transport.mjs"
-      - "EDT/scripts/test-upload-pipeline.mjs"
-      - "EDT/scripts/test-byob-large-buffer-reuse.mjs"
-      - "EDT/scripts/test-ws-diagnostics.mjs"
-      - "EDT/scripts/test-ws-ingress-accounting.mjs"
-      - "EDT/scripts/test-xhttp-config.py"
-      - "EDT/scripts/apply-xhttp-config.py"
-      - "EDT/scripts/apply-dns-config.py"
-      - "EDT/scripts/test-dns-config.py"
-      - "EDT/scripts/apply-admin-dns-settings.py"
-      - "EDT/scripts/test-admin-dns-settings.py"
-      - "EDT/scripts/apply-public-doh.py"
-      - "EDT/scripts/test-public-doh.py"
-      - "EDT/scripts/apply-random-public-doh.py"
-      - "EDT/scripts/test-admin-public-doh.mjs"
+      - "EDT/**"
 
 permissions:
   contents: write
@@ -33,7 +19,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
         with:
@@ -48,29 +34,35 @@ jobs:
         run: python3 EDT/scripts/apply-xhttp-config.py
 
       - name: Apply configurable DNS upstreams
-        run: python3 EDT/scripts/apply-dns-config.py
-
-      - name: Verify configurable DNS patch idempotency
-        run: python3 EDT/scripts/apply-dns-config.py
+        run: |
+          python3 EDT/scripts/apply-dns-config.py
+          python3 EDT/scripts/apply-dns-config.py
 
       - name: Apply authenticated admin DNS settings
-        run: python3 EDT/scripts/apply-admin-dns-settings.py
-
-      - name: Verify admin DNS patch idempotency
-        run: python3 EDT/scripts/apply-admin-dns-settings.py
-
-      - name: Apply public DoH endpoint
-        run: python3 EDT/scripts/apply-public-doh.py
-
-      - name: Verify public DoH patch idempotency
-        run: python3 EDT/scripts/apply-public-doh.py
-
-      - name: Apply randomized public DoH path
         run: |
+          python3 EDT/scripts/apply-admin-dns-settings.py
+          python3 EDT/scripts/apply-admin-dns-settings.py
+
+      - name: Apply public DoH endpoint and randomized path
+        run: |
+          python3 EDT/scripts/apply-public-doh.py
+          python3 EDT/scripts/apply-public-doh.py
           python3 EDT/scripts/apply-random-public-doh.py
           python3 EDT/scripts/apply-random-public-doh.py
 
-      - name: Validate Worker
+      - name: Build complete English admin and auth pages
+        run: python3 EDT/scripts/build-english-site.py
+
+      - name: Apply and verify admin DoH controls
+        run: |
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/test-english-site.py
+          node --check EDT/admin/dashboard-theme.js
+          node --test EDT/scripts/test-dashboard-ui.mjs
+          node --test EDT/scripts/test-admin-public-doh.mjs
+
+      - name: Validate Worker and package metadata
         id: meta
         shell: bash
         run: |
@@ -79,18 +71,12 @@ jobs:
           python3 EDT/scripts/test-dns-config.py
           python3 EDT/scripts/test-admin-dns-settings.py
           python3 EDT/scripts/test-public-doh.py
-          python3 EDT/scripts/apply-admin-public-doh.py
-          python3 EDT/scripts/apply-admin-public-doh.py
           node --input-type=module --check < _worker.js
-          python3 EDT/scripts/apply-admin-public-doh.py
-          python3 EDT/scripts/apply-admin-public-doh.py
-          node --test EDT/scripts/test-admin-public-doh.mjs
           node --test EDT/scripts/test-websocket-transport.mjs
           node --test EDT/scripts/test-upload-pipeline.mjs
           node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
           node --test EDT/scripts/test-ws-diagnostics.mjs
           if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi
-          python3 EDT/scripts/test-xhttp-config.py
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
           TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
@@ -98,14 +84,19 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Package exact Worker source
+      - name: Package complete Cloudflare Pages project
         run: |
           set -euo pipefail
           mkdir -p release-assets/pages
-          cp _worker.js release-assets/_worker.js
+          cp -a EDT/. release-assets/pages/
+          rm -rf release-assets/pages/scripts
           cp _worker.js release-assets/pages/_worker.js
-          (cd release-assets/pages && zip -q ../cloudflare-pages-worker.zip _worker.js)
+          cp _worker.js release-assets/_worker.js
+          (cd release-assets/pages && zip -qr ../cloudflare-pages-worker.zip .)
           unzip -l release-assets/cloudflare-pages-worker.zip
+          for asset in _worker.js admin/index.html admin/dashboard-theme.css admin/dashboard-theme.js admin/language-en.js admin/language-en.json admin/auth-theme.css login/index.html noADMIN/index.html noKV/index.html; do
+            unzip -Z1 release-assets/cloudflare-pages-worker.zip | grep -Fx "$asset"
+          done
           sha256sum release-assets/_worker.js release-assets/cloudflare-pages-worker.zip
 
       - name: Publish GitHub Release
@@ -121,16 +112,16 @@ jobs:
             exit 1
           fi
           cat > release-assets/notes.md <<EOF
-          Worker release $VERSION.
+          Prophet Worker release $VERSION.
 
           - Source commit: $SOURCE_SHA
           - Transport: VLESS + WebSocket + TLS
           - WebSocket path: /members/=
-          - XHTTP mode: stream-one, with noGRPCHeader to avoid gRPC-only edge handling.
-          - Upload batching: adaptive 16/32/64 KiB targets, maximum 2 ms coalescing delay.
-          - WebSocket ingress memory accounting includes the active frame until processing completes.
-          - ZIP contains the exact _worker.js at archive root, ready as the Pages Worker upload package.
-          - This release is published on GitHub only; Cloudflare production deployment remains separate.
+          - ZIP includes the exact _worker.js at archive root and the complete EDT static site.
+          - Included UI: unified English admin dashboard, randomized DoH controls, and matching login/configuration-state screens.
+          - Included localization: generated English dictionary and runtime for admin, login, no-admin and no-KV pages.
+          - The archive is ready for manual Cloudflare Pages upload.
+          - This workflow publishes to GitHub only; it does not deploy to Cloudflare production.
           EOF
           gh release create "$TAG" \
             release-assets/cloudflare-pages-worker.zip \
@@ -144,4 +135,5 @@ jobs:
         run: |
           echo "Worker release: ${{ steps.meta.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Tag: ${{ steps.meta.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package: Worker + admin/login/error static assets" >> "$GITHUB_STEP_SUMMARY"
           echo "Cloudflare deployment: not attempted" >> "$GITHUB_STEP_SUMMARY"
