@@ -34,7 +34,9 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Apply public DoH admin controls
-        run: python3 EDT/scripts/apply-admin-public-doh.py
+        run: |
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
 
       - name: Validate dashboard JavaScript
         run: node --check EDT/admin/dashboard-theme.js
