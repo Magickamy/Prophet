@@ -1,0 +1,37 @@
+name: Build VLESS Mux.Cool TCP
+on:
+  push:
+    branches: [feat/vless-mux-cool]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch-and-test:
+    if: github.ref == 'refs/heads/feat/vless-mux-cool' && !startsWith(github.event.head_commit.message, 'feat: add TCP-only VLESS Mux.Cool support')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/vless-mux-cool
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply Worker patch
+        run: node EDT/scripts/apply-vless-mux-cool.cjs
+      - name: Worker syntax
+        run: node --check _worker.js
+      - name: Mux protocol and isolation tests
+        run: node --test EDT/scripts/test-vless-mux-cool.mjs
+      - name: Existing upload regression tests
+        run: node --test EDT/scripts/test-upload-pipeline.mjs
+      - name: Commit patched Worker
+        run: |
+          if ! git diff --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add _worker.js
+            git commit -m 'feat: add TCP-only VLESS Mux.Cool support'
+            git push origin feat/vless-mux-cool
+          fi
