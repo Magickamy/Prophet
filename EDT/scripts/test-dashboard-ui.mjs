@@ -50,13 +50,17 @@ test('version checker reads the latest Worker source from this repository', () =
   assert.doesNotMatch(html, /WORKER_VERSION_SOURCE_URL\s*=\s*['"]https:\/\/raw\.githubusercontent\.com\/cmliu\/edgetunnel\/main\/_worker\.js['"]/);
 });
 
-test('dashboard interaction script is outside inert HTML templates', () => {
-  const scriptMatch = html.match(/<script src="(?:\.\/dashboard-theme\.js|\.\.\/admin\/dashboard-theme\.js|\/admin\/dashboard-theme\.js)[^"]*"/);
-  const scriptAt = scriptMatch ? scriptMatch.index : -1;
+test('dashboard assets resolve correctly on GitHub Pages and the Cloudflare Worker domain', () => {
+  assert.match(html, /__prophetAdminAssetBase/);
+  assert.match(html, /path\.indexOf\('\/Prophet\/'\) === 0/);
+  assert.match(html, /dashboard-theme\.css\?v=10/);
+  assert.match(html, /dashboard-theme\.js\?v=10/);
+  assert.doesNotMatch(html, /(?:\.\.\/admin|\.\/dashboard-theme)\.?(?:css|js)/);
+  const scriptAt = html.lastIndexOf('__prophetAdminAssetBase ||');
   const templateEnd = html.lastIndexOf('</template>');
   const bodyEnd = html.lastIndexOf('</body>');
-  assert.ok(scriptAt > templateEnd, 'dashboard script must be outside inert templates');
-  assert.ok(scriptAt < bodyEnd, 'dashboard script must execute before the final body close');
+  assert.ok(scriptAt > templateEnd, 'dashboard loader must be outside inert templates');
+  assert.ok(scriptAt < bodyEnd, 'dashboard loader must execute before the final body close');
 });
 
 

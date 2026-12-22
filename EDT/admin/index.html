@@ -18700,7 +18700,14 @@
 	</style>
 
 <script data-cfasync="false">try{if(!localStorage.getItem('theme')){localStorage.setItem('theme','dark');document.documentElement.classList.add('dark-mode');}}catch(e){document.documentElement.classList.add('dark-mode');}</script>
-<link rel="stylesheet" href="../admin/dashboard-theme.css?v=9">
+<script data-cfasync="false">
+(function () {
+  var path = window.location.pathname || '/';
+  var base = (path === '/Prophet' || path.indexOf('/Prophet/') === 0) ? '/Prophet/admin/' : '/admin/';
+  window.__prophetAdminAssetBase = base;
+  document.write('<link rel="stylesheet" href="' + base + 'dashboard-theme.css?v=10">');
+})();
+</script>
 </head>
 
 <body>
@@ -45191,7 +45198,12 @@
   start();
 })();
 </script>
-<script src="../admin/dashboard-theme.js?v=9" data-cfasync="false"></script>
+<script data-cfasync="false">
+(function () {
+  var base = window.__prophetAdminAssetBase || ((window.location.pathname === '/Prophet' || window.location.pathname.indexOf('/Prophet/') === 0) ? '/Prophet/admin/' : '/admin/');
+  document.write('<script src="' + base + 'dashboard-theme.js?v=10" data-cfasync="false"><\\/script>');
+})();
+</script>
 </body>
 
 </html>
