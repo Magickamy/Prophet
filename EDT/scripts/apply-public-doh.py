@@ -124,8 +124,8 @@ replace_once(
     "DoH upstream KV override",
 )
 replace_once(
-    "\t\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\t\tdohOverride: !!dohOverride\n",
-    "\t\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\t\tdohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n\t\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\t\tdohOverride: !!dohOverride,\n\t\t\t\t\t\t\t\tdohUpstreamOverride: !!dohUpstreamOverride\n",
+    "\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\tdohOverride: !!dohOverride\n",
+    "\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\tdohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\tdohOverride: !!dohOverride,\n\t\t\t\t\t\t\tdohUpstreamOverride: !!dohUpstreamOverride\n",
     "DoH upstream admin response",
 )
 replace_once(
