@@ -2,13 +2,13 @@ const fs = require("node:fs");
 const workerPath = "_worker.js";
 let s = fs.readFileSync(workerPath, "utf8");
 
-const oldHelper = \`function 计算上行写入超时(srtt, rttvar, fallback = 15000) {
+const oldHelper = `function 计算上行写入超时(srtt, rttvar, fallback = 15000) {
 \tconst minimum = Math.min(5000, Math.max(1, Number(fallback) || 15000));
 \tif (!(Number(srtt) > 0)) return Math.max(minimum, Number(fallback) || 15000);
 \tconst estimate = Math.ceil(Number(srtt) + Math.max(100, 4 * Math.max(0, Number(rttvar) || 0)));
 \treturn Math.min(30000, Math.max(minimum, estimate));
-}\`;
-const newHelper = \`const 默认连接参数 = Object.freeze({
+}`;
+const newHelper = `const 默认连接参数 = Object.freeze({
 \tmaxConcurrentWrites: 4, initialTimeoutMs: 15000, minTimeoutMs: 5000,
 \tmaxTimeoutMs: 30000, rttMultiplier: 4, jitterFloorMs: 100,
 \trttSmoothing: 0.125, jitterSmoothing: 0.25
@@ -37,7 +37,7 @@ function 计算上行写入超时(srtt, rttvar, settings = 默认连接参数) {
 \tif (!(Number(srtt) > 0)) return config.initialTimeoutMs;
 \tconst estimate = Math.ceil(Number(srtt) + Math.max(config.jitterFloorMs, config.rttMultiplier * Math.max(0, Number(rttvar) || 0)));
 \treturn Math.min(config.maxTimeoutMs, Math.max(config.minTimeoutMs, estimate));
-}\`;
+}`;
 if (!s.includes(newHelper)) {
   if (!s.includes(oldHelper)) throw new Error("adaptive timeout helper anchor missing");
   s = s.replace(oldHelper, newHelper);
@@ -67,7 +67,7 @@ if (!s.includes("const raw连接配置")) {
   s = s.replace(dnsLoadEnd, dnsLoadEnd + connLoad);
 }
 const routeMarker = "\t\t\t\t\tif (访问路径 === 'admin/dns-config') {";
-const route = \`\t\t\t\t\tif (访问路径 === 'admin/connection-config') {
+const route = `\t\t\t\t\tif (访问路径 === 'admin/connection-config') {
 \t\t\t\t\t\tconst headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
 \t\t\t\t\t\tif (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
 \t\t\t\t\t\tconst readConfig = async () => {
@@ -93,7 +93,7 @@ const route = \`\t\t\t\t\tif (访问路径 === 'admin/connection-config') {
 \t\t\t\t\t\t} catch (error) {
 \t\t\t\t\t\t\treturn new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers });
 \t\t\t\t\t\t}
-\t\t\t\t\t} else if (访问路径 === 'admin/dns-config') {\`;
+\t\t\t\t\t} else if (访问路径 === 'admin/dns-config') {`;
 if (!s.includes("admin/connection-config")) {
   if (!s.includes(routeMarker)) throw new Error("admin route anchor missing");
   s = s.replace(routeMarker, route);
