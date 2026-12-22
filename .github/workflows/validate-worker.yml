@@ -30,6 +30,9 @@ on:
       - "EDT/scripts/test-admin-dns-settings.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/apply-admin-public-doh.py"
+      - "EDT/scripts/test-admin-public-doh.mjs"
       - "prophet-upload-buffer-fix.patch"
       - "EDT/scripts/benchmark-prophet.sh"
       - "EDT/scripts/patch-websocket-transport.py"
@@ -67,6 +70,9 @@ on:
       - "EDT/scripts/test-dns-config.py"
       - "EDT/scripts/apply-public-doh.py"
       - "EDT/scripts/test-public-doh.py"
+      - "EDT/scripts/apply-public-doh.py"
+      - "EDT/scripts/apply-admin-public-doh.py"
+      - "EDT/scripts/test-admin-public-doh.mjs"
   workflow_dispatch:
     inputs:
       run_live_benchmark:
@@ -139,8 +145,14 @@ jobs:
         run: python3 EDT/scripts/apply-public-doh.py
       - name: Verify public DoH patch idempotency
         run: python3 EDT/scripts/apply-public-doh.py
-      - name: Test public DoH endpoint and recursion guard
+      - name: Test public DoH endpoint, randomized path and recursion guard
         run: python3 EDT/scripts/test-public-doh.py
+      - name: Apply public DoH admin controls
+        run: |
+          python3 EDT/scripts/apply-admin-public-doh.py
+          python3 EDT/scripts/apply-admin-public-doh.py
+      - name: Test public DoH admin connection details
+        run: node --test EDT/scripts/test-admin-public-doh.mjs
       - name: Test XHTTP config and streaming invariants
         run: python3 EDT/scripts/test-xhttp-config.py
       - name: Test configurable DNS upstreams
