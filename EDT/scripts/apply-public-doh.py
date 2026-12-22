@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import re
 
 path = Path("_worker.js")
 source = path.read_text(encoding="utf-8")
 
-def replace_once(old, new, label):
+# A completed patch is a strict no-op on subsequent validation/release passes.
+if "async function 处理公共DoH请求(request, env, runtimeConfig)" in source:
+    print("Public DoH endpoint already present; patch is idempotent.")
+    raise SystemExit(0)
+
+def sub_once(pattern, replacement, label):
     global source
-    if new in source and old not in source:
-        return
-    count = source.count(old)
+    updated, count = re.subn(pattern, replacement, source, count=1, flags=re.MULTILINE)
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
-    source = source.replace(old, new, 1)
+    source = updated
 
-# RFC 8484 endpoint: public POST and GET wire-format requests, fixed upstream only.
-helper = r"""
+helper = """
 async function 处理公共DoH请求(request, env, runtimeConfig) {
 	const corsHeaders = {
 		'Access-Control-Allow-Origin': '*',
@@ -30,7 +33,7 @@ async function 处理公共DoH请求(request, env, runtimeConfig) {
 	if (request.method !== 'GET' && request.method !== 'POST') {
 		return respondError(405, 'Method Not Allowed', { 'Allow': 'GET, POST, OPTIONS' });
 	}
-	let upstream = typeof runtimeConfig?.dohUpstream === 'string' && runtimeConfig.dohUpstream.trim()
+	const upstream = typeof runtimeConfig?.dohUpstream === 'string' && runtimeConfig.dohUpstream.trim()
 		? runtimeConfig.dohUpstream.trim()
 		: (env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query');
 	let upstreamURL;
@@ -92,55 +95,50 @@ async function 处理公共DoH请求(request, env, runtimeConfig) {
 		if (responseType !== 'application/dns-message') return respondError(502, 'DoH upstream returned an invalid content type');
 		const headers = new Headers(corsHeaders);
 		headers.set('Content-Type', 'application/dns-message');
-		const length = query.headers.get('Content-Length');
-		if (length) headers.set('Content-Length', length);
 		return new Response(query.body, { status: 200, headers });
 	} catch (_) {
 		return respondError(502, 'DoH upstream request failed');
 	}
 }
 """
-
-anchor = "///////////////////////////////////////////////////////主程序入口///////////////////////////////////////////////"
-replace_once(anchor, helper + "\n" + anchor, "public DoH handler")
-
-# Route before all proxy/admin routing. This keeps /dns-query out of POST tunnel handling.
-route_anchor = "\t\tconst 访问路径 = url.pathname.slice(1).toLowerCase();"
-replace_once(
-    route_anchor,
-    route_anchor + "\n\t\tif (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);",
+sub_once(
+    r"///////////////////////////////////////////////////////主程序入口///////////////////////////////////////////////",
+    lambda m: helper + "\n" + m.group(0),
+    "public DoH handler",
+)
+sub_once(
+    r"^(\s*)const 访问路径 = url\.pathname\.slice\(1\)\.toLowerCase\(\);$",
+    lambda m: m.group(0) + "\n" + m.group(1) + "if (访问路径 === 'dns-query') return await 处理公共DoH请求(request, env, DNS运行时配置);",
     "public DoH route",
 )
-
-# Add a distinct upstream field to the existing authenticated DNS admin API.
-replace_once(
-    "\t\t\t\t\t\tdoh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query'\n",
-    "\t\t\t\t\t\t\tdoh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query',\n\t\t\t\t\t\t\tdohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'\n",
+sub_once(
+    r"^(\s*)doh: env\.DNS_DOH_URL \|\| 'https://cloudflare-dns\.com/dns-query'$",
+    lambda m: m.group(1) + "doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query',\n" + m.group(1) + "dohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query'",
     "DoH upstream default",
 )
-replace_once(
-    "\t\t\t\t\t\t\tconst dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;\n",
-    "\t\t\t\t\t\t\tconst dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;\n\t\t\t\t\t\t\tconst dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;\n",
+sub_once(
+    r"^(\s*)const dohOverride = typeof saved\.doh === 'string' && saved\.doh\.trim\(\) \? saved\.doh : null;$",
+    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;",
     "DoH upstream KV override",
 )
-replace_once(
-    "\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\tdohOverride: !!dohOverride\n",
-    "\t\t\t\t\t\t\tdoh: dohOverride || defaults.doh,\n\t\t\t\t\t\t\tdohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n\t\t\t\t\t\t\tforwardingOverride: !!forwardingOverride,\n\t\t\t\t\t\t\tdohOverride: !!dohOverride,\n\t\t\t\t\t\t\tdohUpstreamOverride: !!dohUpstreamOverride\n",
+sub_once(
+    r"^(\s*)doh: dohOverride \|\| defaults\.doh,$\n(\s*)forwardingOverride: !!forwardingOverride,$\n(\s*)dohOverride: !!dohOverride$",
+    lambda m: m.group(1) + "doh: dohOverride || defaults.doh,\n" + m.group(1) + "dohUpstream: dohUpstreamOverride || defaults.dohUpstream,\n" + m.group(2) + "forwardingOverride: !!forwardingOverride,\n" + m.group(3) + "dohOverride: !!dohOverride,\n" + m.group(3) + "dohUpstreamOverride: !!dohUpstreamOverride",
     "DoH upstream admin response",
 )
-replace_once(
-    "\t\t\t\t\t\tconst doh = body.doh == null ? '' : String(body.doh).trim();\n",
-    "\t\t\t\t\t\tconst doh = body.doh == null ? '' : String(body.doh).trim();\n\t\t\t\t\t\tconst dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();\n",
+sub_once(
+    r"^(\s*)const doh = body\.doh == null \? '' : String\(body\.doh\)\.trim\(\);$",
+    lambda m: m.group(0) + "\n" + m.group(1) + "const dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();",
     "DoH upstream request input",
 )
-replace_once(
-    "\t\t\t\t\t\tif (doh) {\n\t\t\t\t\t\t\tconst parsed = new URL(doh);\n\t\t\t\t\t\t\tif (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('DoH URL must use HTTPS and cannot contain credentials');\n\t\t\t\t\t\t}\n",
-    "\t\t\t\t\t\tif (doh) {\n\t\t\t\t\t\t\tconst parsed = new URL(doh);\n\t\t\t\t\t\t\tif (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('DoH URL must use HTTPS and cannot contain credentials');\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (dohUpstream) {\n\t\t\t\t\t\t\tconst parsed = new URL(dohUpstream);\n\t\t\t\t\t\t\tif (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('Public DoH upstream must use HTTPS and cannot contain credentials');\n\t\t\t\t\t\t\tif (parsed.hostname.toLowerCase() === url.hostname.toLowerCase()) throw new Error('Public DoH upstream cannot point to this Worker hostname');\n\t\t\t\t\t\t}\n",
+sub_once(
+    r"^(\s*)if \(doh\) \{\n(\s*)const parsed = new URL\(doh\);\n(\s*)if \(parsed\.protocol !== 'https:' \|\| !parsed\.hostname \|\| parsed\.username \|\| parsed\.password\) throw new Error\('DoH URL must use HTTPS and cannot contain credentials'\);\n(\s*)\}$",
+    lambda m: m.group(0) + "\n" + m.group(1) + "if (dohUpstream) {\n" + m.group(2) + "const parsed = new URL(dohUpstream);\n" + m.group(3) + "if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error('Public DoH upstream must use HTTPS and cannot contain credentials');\n" + m.group(3) + "if (parsed.hostname.toLowerCase() === url.hostname.toLowerCase()) throw new Error('Public DoH upstream cannot point to this Worker hostname');\n" + m.group(4) + "}",
     "DoH upstream validation",
 )
-replace_once(
-    "\t\t\t\t\t\t\tdoh: doh || null,\n\t\t\t\t\t\t\tupdatedAt: Date.now()\n",
-    "\t\t\t\t\t\t\tdoh: doh || null,\n\t\t\t\t\t\t\tdohUpstream: dohUpstream || null,\n\t\t\t\t\t\t\tupdatedAt: Date.now()\n",
+sub_once(
+    r"^(\s*)doh: doh \|\| null,$\n(\s*)updatedAt: Date\.now\(\)$",
+    lambda m: m.group(1) + "doh: doh || null,\n" + m.group(1) + "dohUpstream: dohUpstream || null,\n" + m.group(2) + "updatedAt: Date.now()",
     "Persist public DoH upstream",
 )
 
