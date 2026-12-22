@@ -91,10 +91,23 @@ def extract(source):
                     fragment_parser.feed(raw)
                     values.update(fragment_parser.values)
 
+                raw = raw.replace(r"\u003c", "<").replace(r"\u003e", ">").replace(r"\u0026", "&")
+                if "<" in raw and ">" in raw:
+                    # Extract rendered text from HTML fragments; never translate markup/code.
+                    fragment_parser = VisibleText()
+                    fragment_parser.feed(raw)
+                    values.update(fragment_parser.values)
+                    continue
+
                 for part in re.split(r"\$\{[\s\S]*?\}", raw):
                     part = clean(part)
-                    if HAN.search(part) and 1 < len(part) <= 220:
-                        values.add(part)
+                    if not HAN.search(part) or not (1 < len(part) <= 220):
+                        continue
+                    if any(token in part for token in ("=>", "function ", "const ", "let ", "var ", ";", "{", "}", r"\u003c", r"\u003e")):
+                        continue
+                    if re.search(r"^\s*(?:if|else|return|throw|catch|finally)\b", part):
+                        continue
+                    values.add(part)
 
     return sorted(values)
 
