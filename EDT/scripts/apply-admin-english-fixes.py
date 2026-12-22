@@ -121,8 +121,8 @@ translations.update({
     "及后续版本将陆续停止支持\\"": "and subsequent versions will be phased out.",
     "Prometheus 监控系统": "Prometheus monitoring system"
 })
-source = re.sub(r'(/admin/dashboard-theme\\.css\\?v=)\\d+', r'\\g<1>8', source)
-source = re.sub(r'(/admin/dashboard-theme\\.js\\?v=)\\d+', r'\\g<1>8', source)
+source = re.sub(r'(/admin/dashboard-theme\.css\?v=)\d+', r'\g<1>8', source)
+source = re.sub(r'(/admin/dashboard-theme\.js\?v=)\d+', r'\g<1>8', source)
 
 for key, value in translations.items():
     dictionary[key] = value
