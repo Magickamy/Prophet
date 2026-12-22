@@ -23,7 +23,7 @@ replace_once(
     """function 创建公共DoH路径() {
 	const bytes = new Uint8Array(24);
 	crypto.getRandomValues(bytes);
-	return 'dns-query/' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+	return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 async function 处理公共DoH请求(request, env, runtimeConfig) {""",
@@ -38,8 +38,8 @@ replace_once(
 
 replace_once(
     "const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;",
-    """const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;
-							let publicDohPath = typeof saved.publicDohPath === 'string' && /^dns-query\/[a-f0-9]{48}$/.test(saved.publicDohPath) ? saved.publicDohPath : null;
+    r"""const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;
+							let publicDohPath = typeof saved.publicDohPath === 'string' && /^[a-f0-9]{48}$/.test(saved.publicDohPath) ? saved.publicDohPath : null;
 							if (!publicDohPath) {
 								publicDohPath = 创建公共DoH路径();
 								await env.KV.put('runtime:dns-config', JSON.stringify({ ...saved, publicDohPath, updatedAt: Date.now() }));
