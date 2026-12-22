@@ -19,6 +19,7 @@ test('admin Connection module exposes every runtime upload parameter', () => {
 test('Worker reads and persists authenticated runtime connection settings', () => {
   assert.match(worker, /访问路径 === 'admin\/connection-config'/);
   assert.match(worker, /runtime:connection-config/);
+  assert.match(worker, /Upgrade'\)\?\.toLowerCase\(\) === 'websocket'/, 'load runtime tuning only for WebSocket sessions');
   for (const key of [
     'maxConcurrentWrites','initialTimeoutMs','minTimeoutMs','maxTimeoutMs',
     'rttMultiplier','jitterFloorMs','rttSmoothing','jitterSmoothing'
