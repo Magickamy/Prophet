@@ -29,4 +29,13 @@ assert re.search(r'<html lang="en">', login), "Login page must declare English"
 assert not any("\u3400" <= ch <= "\u9fff" for ch in login), "Login page still contains Chinese characters"
 for required_text in ["PROPHET", "Sign in to Prophet", "Administrator password", "Continue to dashboard"]:
     assert required_text in login, f"Login UI missing: {required_text}"
+assert 'dashboard-theme.css?v=8' in source, "Dashboard CSS cache key was not refreshed"
+assert 'dashboard-theme.js?v=8' in source, "Dashboard JS cache key was not refreshed"
+for key, value in {
+    "HTTP代理:": "HTTP proxy:",
+    "SOCKS5代理:": "SOCKS5 proxy:",
+    "进入小白模式": "Enter simple mode",
+    "Prometheus 监控系统": "Prometheus monitoring system",
+}.items():
+    assert dictionary.get(key) == value, f"Missing dynamic UI translation: {key}"
 print("English admin/login localization checks passed.")
