@@ -11,7 +11,19 @@ const WS发送积压高水位字节 = 8 * 1024 * 1024, WS发送积压低水位�
 function 创建WS延迟直方图() { return { count: 0, sum: 0, max: 0, buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0] }; }
 function 记录WS延迟(histogram, value) { if (!histogram) return; const ms = Math.max(0, Number(value) || 0); histogram.count++; histogram.sum += ms; histogram.max = Math.max(histogram.max, ms); const limits = [1, 2, 4, 8, 16, 32, 64, 128]; let i = 0; while (i < limits.length && ms > limits[i]) i++; histogram.buckets[i]++; }
 function 汇总WS延迟(histogram) { if (!histogram || !histogram.count) return { count: 0, meanMs: 0, maxMs: 0, p95Ms: 0 }; const target = Math.ceil(histogram.count * 0.95); let cumulative = 0, p95 = 256; const limits = [1, 2, 4, 8, 16, 32, 64, 128, 256]; for (let i = 0; i < histogram.buckets.length; i++) { cumulative += histogram.buckets[i]; if (cumulative >= target) { p95 = limits[i]; break; } } return { count: histogram.count, meanMs: Number((histogram.sum / histogram.count).toFixed(3)), maxMs: Number(histogram.max.toFixed(3)), p95Ms: p95 }; }
-let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
+const 拨号请求设置 = new WeakMap();
+const 默认拨号参数 = Object.freeze({ tcpConcurrentDials: 2, proxyConcurrentDials: 1, preloadRaceDial: false });
+function 规范化拨号参数(input = {}, fallback = 默认拨号参数) {
+  const number = (key, min, max) => {
+    const value = Number(input?.[key]);
+    return Math.max(min, Math.min(max, Math.round(Number.isFinite(value) ? value : fallback[key])));
+  };
+  return {
+    tcpConcurrentDials: number('tcpConcurrentDials', 1, 8),
+    proxyConcurrentDials: number('proxyConcurrentDials', 1, 8),
+    preloadRaceDial: typeof input?.preloadRaceDial === 'boolean' ? input.preloadRaceDial : fallback.preloadRaceDial
+  };
+}
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
 	(Proxy.name + "IP").toUpperCase(),
@@ -143,14 +155,27 @@ export default {
 			}
 		}
 		let 连接运行时配置 = { ...默认连接参数 };
-		if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket' && env.KV && typeof env.KV.get === 'function') {
+		const 是隧道请求 = upgradeHeader === 'websocket' || contentType.includes('application/grpc');
+		const 拨号环境默认值 = 规范化拨号参数({
+			tcpConcurrentDials: Number(env.TCP_CONCURRENT_DIAL) || 2,
+			proxyConcurrentDials: Number(env.PROXY_CONCURRENT_DIAL) || 1,
+			preloadRaceDial: ['1', 'true'].includes(String(env.PRELOAD_RACE_DIAL || '').toLowerCase())
+		});
+		if (!env.TCP_CONCURRENT_DIAL && 拨号环境默认值.tcpConcurrentDials !== 1 && 识别运营商(request) === 'cmcc') 拨号环境默认值.tcpConcurrentDials = 1;
+		let 拨号运行时配置 = { ...拨号环境默认值 };
+		if (是隧道请求 && env.KV && typeof env.KV.get === 'function') {
 			try {
 				const raw连接配置 = await env.KV.get('runtime:connection-config');
-				if (raw连接配置) 连接运行时配置 = 规范化连接参数(JSON.parse(raw连接配置));
+				if (raw连接配置) {
+					const saved = JSON.parse(raw连接配置);
+					连接运行时配置 = 规范化连接参数(saved);
+					拨号运行时配置 = 规范化拨号参数(saved, 拨号环境默认值);
+				}
 			} catch (error) {
-				console.warn('[连接配置] 无法读取运行时配置，使用默认参数:', error?.message || error);
+				console.warn('[连接配置] 无法读取运行时配置，使用环境默认参数:', error?.message || error);
 			}
 		}
+		拨号请求设置.set(request, 拨号运行时配置);
 		const DNS上游配置值 = typeof DNS运行时配置.forwarding === 'string' && DNS运行时配置.forwarding.trim()
 			? DNS运行时配置.forwarding : env.DNS_FORWARD_UPSTREAM;
 		const DNSDoH配置值 = typeof DNS运行时配置.doh === 'string' && DNS运行时配置.doh.trim()
@@ -161,10 +186,7 @@ export default {
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		WS诊断日志打印 = ['1', 'true'].includes(env.WS_DIAGNOSTICS);
 
-		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
-		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
-		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
-		if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
+
 		let 默认反代IP = (`${request.cf.colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
 		if (env.PROXYIP) {
 			const proxyIPs = await 整理成数组(env.PROXYIP);
@@ -266,9 +288,15 @@ export default {
 					if (访问路径 === 'admin/connection-config') {
 						const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
 						if (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
+						const defaults = 规范化拨号参数({
+							tcpConcurrentDials: Number(env.TCP_CONCURRENT_DIAL) || 2,
+							proxyConcurrentDials: Number(env.PROXY_CONCURRENT_DIAL) || 1,
+							preloadRaceDial: ['1', 'true'].includes(String(env.PRELOAD_RACE_DIAL || '').toLowerCase())
+						});
+						if (!env.TCP_CONCURRENT_DIAL && defaults.tcpConcurrentDials !== 1 && 识别运营商(request) === 'cmcc') defaults.tcpConcurrentDials = 1;
 						const readConfig = async () => {
 							const raw = await env.KV.get('runtime:connection-config');
-							return { ...规范化连接参数(raw ? JSON.parse(raw) : {}), override: !!raw };
+							return { ...规范化拨号参数(raw ? JSON.parse(raw) : {}, defaults), override: !!raw };
 						};
 						if (request.method === 'GET') {
 							try { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); }
@@ -283,7 +311,11 @@ export default {
 								else await env.KV.put('runtime:connection-config', JSON.stringify({}));
 								return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
 							}
-							const config = 规范化连接参数(body);
+							for (const key of ['tcpConcurrentDials', 'proxyConcurrentDials']) {
+								if (body[key] == null || !Number.isInteger(Number(body[key])) || Number(body[key]) < 1 || Number(body[key]) > 8) throw new Error(key + ' must be an integer from 1 to 8');
+							}
+							if (typeof body.preloadRaceDial !== 'boolean') throw new Error('preloadRaceDial must be boolean');
+							const config = 规范化拨号参数(body, defaults);
 							await env.KV.put('runtime:connection-config', JSON.stringify({ ...config, updatedAt: Date.now() }));
 							return new Response(JSON.stringify({ success: true, ...config, override: true }), { status: 200, headers });
 						} catch (error) {
@@ -2514,6 +2546,7 @@ async function SSAEAD解密(cryptoKey, nonceCounter, ciphertext) {
 }
 
 async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnWrapper, yourUUID, request = null, 反代上下文 = {}, 允许木马反代 = false, 木马反代首包数据 = null, 仅建立连接 = false) {
+	const 拨号参数 = request ? (拨号请求设置.get(request) || 默认拨号参数) : 默认拨号参数;
 	const ctx反代IP = 反代上下文.反代IP || '';
 	const ctx代理类型 = 反代上下文.代理类型 !== undefined ? 反代上下文.代理类型 : null;
 	const ctx代理全局 = 反代上下文.代理全局 !== undefined ? 反代上下文.代理全局 : false;
@@ -2609,7 +2642,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 	}
 
 	async function 构建预加载竞速候选列表(address, port) {
-		if (!预加载竞速拨号 || isIPHostname(address)) return null;
+		if (!拨号参数.preloadRaceDial || isIPHostname(address)) return null;
 		log(`[TCP直连] 预加载竞速拨号开启，开始并发查询 ${address} 的 A/AAAA 记录`);
 		const [aRecords, aaaaRecords] = await Promise.all([
 			DoH查询(address, 'A', DNS请求设置.get(request)?.doh),
@@ -2623,7 +2656,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 			const data = r.data;
 			return r.type === 28 && typeof data === 'string' && isIPHostname(data) ? [data] : [];
 		}))];
-		const 拨号上限 = Math.max(1, TCP并发拨号数 | 0);
+		const 拨号上限 = 拨号参数.tcpConcurrentDials;
 		const ipList = ipv4List.length >= 拨号上限
 			? ipv4List.slice(0, 拨号上限)
 			: ipv4List.concat(ipv6List.slice(0, 拨号上限 - ipv4List.length));
@@ -2641,7 +2674,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 
 	async function connectDirect(address, port, data = null, 启用预加载 = false) {
 		const 预加载候选列表 = 启用预加载 ? await 构建预加载竞速候选列表(address, port) : null;
-		const 候选列表 = 预加载候选列表 || Array.from({ length: TCP并发拨号数 }, (_, attempt) => ({ hostname: address, port, attempt }));
+		const 候选列表 = 预加载候选列表 || Array.from({ length: 拨号参数.tcpConcurrentDials }, (_, attempt) => ({ hostname: address, port, attempt }));
 		log(预加载候选列表
 			? `[TCP直连] 并发尝试 ${候选列表.length} 路: ${候选列表.map(候选 => `${候选.hostname}:${候选.port}`).join(', ')}`
 			: `[TCP直连] 并发尝试 ${候选列表.length} 路: ${address}:${port}`);
@@ -2664,7 +2697,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 
 	async function connectProxyIP(address, port, data = null, 所有反代数组 = null, 启用反代失败兜底 = true) {
 		if (所有反代数组 && 所有反代数组.length > 0) {
-			const 实际并发数 = Math.max(1, Math.floor(Number(反代并发拨号数) || 1));
+			const 实际并发数 = 拨号参数.proxyConcurrentDials;
 			for (let i = 0; i < 所有反代数组.length; i += 实际并发数) {
 				const 候选列表 = [];
 				for (let j = 0; j < 实际并发数 && i + j < 所有反代数组.length; j++) {
