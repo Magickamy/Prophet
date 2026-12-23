@@ -17,12 +17,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Revert Mux and latest upload batching only
+      - name: Revert latest upload batching and restore pre-Mux Worker with the PR64 config-scope fix
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git revert --no-edit 30af9d50731b5fa5e41562eac33a8604d89772cf
-          git revert --no-edit b920ad1adb0e4cc5c4c803a8a0f72f1c66b2c578
+          git checkout 5dc6a44101dfa5f66e0ec06dcaa30a67a4088948 -- _worker.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('_worker.js')
+          s = p.read_text()
+          replacements = [
+              ("return await 处理WS请求(request, userID, url, 反代上下文, env, ctx);", "return await 处理WS请求(request, userID, url, 反代上下文, env, ctx, 连接运行时配置);"),
+              ("return await 处理gRPC请求(request, userID, 反代上下文);", "return await 处理gRPC请求(request, userID, 反代上下文, 连接运行时配置);"),
+              ("async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}) {", "async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接运行时配置 = 默认连接参数) {"),
+              ("async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env = null, ctx = null) {", "async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env = null, ctx = null, 连接运行时配置 = 默认连接参数) {"),
+          ]
+          for old, new in replacements:
+              if old not in s:
+                  raise SystemExit('Missing expected PR64 patch anchor: ' + old)
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+          git rm .github/workflows/build-vless-mux-cool.yml EDT/scripts/apply-vless-mux-cool.cjs EDT/scripts/mux-cool-runtime.fragment.js EDT/scripts/test-vless-mux-cool.mjs
       - name: Remove Mux-only validation and keep ordinary runtime tests
         run: |
           python3 - <<'PY'
