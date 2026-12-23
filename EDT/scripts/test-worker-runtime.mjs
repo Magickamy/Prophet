@@ -8,12 +8,14 @@ import { createHash } from "node:crypto";
 import { Log, LogLevel, Miniflare } from "miniflare";
 
 const uuid = "11111111-2222-4333-8444-555555555555";
+const adminPassword = "runtime-admin";
+const adminKey = "runtime-key";
 const uuidBytes = Buffer.from(uuid.replace(/-/g, ""), "hex");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const md5 = value => createHash("md5").update(value).digest("hex");
 function adminAuthHeaders(userAgent = "Prophet runtime test") {
-  const password = uuid;
-  const key = "勿动此默认密钥，有需求请自行通过添加变量KEY进行修改";
+  const password = adminPassword;
+  const key = adminKey;
   const first = md5(userAgent + key + password);
   const cookie = md5(first.slice(7, 27));
   return { "user-agent": userAgent, cookie: "auth=" + cookie };
@@ -29,7 +31,7 @@ before(async () => {
   mf = new Miniflare({
     log: new Log(LogLevel.NONE), modules: true, compatibilityDate: "2025-11-04",
     script: readFileSync(new URL("../../_worker.js", import.meta.url), "utf8"),
-    bindings: { UUID: uuid }, kvNamespaces: ["KV"],
+    bindings: { UUID: uuid, ADMIN: adminPassword, KEY: adminKey }, kvNamespaces: ["KV"],
   });
   kv = await mf.getKVNamespace("KV");
 });
