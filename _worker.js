@@ -1,4 +1,4 @@
-﻿const Version = '2026-12-20 00:00:00';
+const Version = '2026-12-23 11:16:45';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -6,7 +6,26 @@ const Pages静态页面 = 'https://magickamy.github.io/Prophet', EDT_版本号 =
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
 const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain低水位字节 = Math.max(4096, 下行Grain尾部阈值 * 12), 下行Grain最大等待轮次 = 4;
-let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
+const 原始核心功能栈已恢复 = true;
+const DNS请求设置 = new WeakMap();
+const 拨号请求设置 = new WeakMap();
+const 默认拨号参数 = Object.freeze({ tcpConcurrentDials: 2, proxyConcurrentDials: 1, preloadRaceDial: false });
+function 规范化拨号参数(input = {}, fallback = 默认拨号参数) {
+  const count = key => { const n = Number(input?.[key]); return Math.max(1, Math.min(8, Math.round(Number.isFinite(n) ? n : fallback[key]))); };
+  return { tcpConcurrentDials: count('tcpConcurrentDials'), proxyConcurrentDials: count('proxyConcurrentDials'), preloadRaceDial: typeof input?.preloadRaceDial === 'boolean' ? input.preloadRaceDial : fallback.preloadRaceDial };
+}
+function 解析DNS上游(value) {
+  const raw = String(value || '8.8.4.4:53').trim();
+  try {
+    const parsed = new URL('tcp://' + raw), port = parsed.port ? Number(parsed.port) : 53;
+    if (!parsed.hostname || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('invalid DNS upstream');
+    return { hostname: parsed.hostname.replace(/^\[|\]$/g, ''), port };
+  } catch (_) { return { hostname: '8.8.4.4', port: 53 }; }
+}
+function 解析DoH地址(value) {
+  try { const parsed = new URL(String(value || 'https://cloudflare-dns.com/dns-query').trim()); if (parsed.protocol === 'https:' && parsed.hostname && !parsed.username && !parsed.password) return parsed.toString(); } catch (_) {}
+  return 'https://cloudflare-dns.com/dns-query';
+}
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
 	(Proxy.name + "IP").toUpperCase(),
@@ -14,6 +33,51 @@ const 特征码字典 = [
 	String(2407 * 300 - 10).split('').reverse().join('')
 ];
 const 汇聚订阅_UA = 'v2rayN/edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel)';
+
+function 创建公共DoH路径() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+async function 处理公共DoH请求(request, env, runtimeConfig) {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const error = (status, message, extra = {}) => new Response(message, { status, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8', ...extra } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'GET' && request.method !== 'POST') return error(405, 'Method Not Allowed', { Allow: 'GET, POST, OPTIONS' });
+  let upstream;
+  try {
+    upstream = new URL(runtimeConfig?.dohUpstream || env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query');
+    if (upstream.protocol !== 'https:' || !upstream.hostname || upstream.username || upstream.password) throw new Error('invalid');
+    if (upstream.hostname.toLowerCase() === new URL(request.url).hostname.toLowerCase()) return error(503, 'DoH upstream must not point to this Worker hostname');
+  } catch (_) { return error(503, 'DoH upstream is not configured correctly'); }
+  let payload;
+  if (request.method === 'GET') {
+    const encoded = new URL(request.url).searchParams.get('dns');
+    if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return error(400, 'Missing or invalid dns parameter');
+    try { const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4)); payload = Uint8Array.from(binary, ch => ch.charCodeAt(0)); }
+    catch (_) { return error(400, 'Invalid base64url DNS message'); }
+  } else {
+    const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/dns-message') return error(415, 'Content-Type must be application/dns-message');
+    if (Number(request.headers.get('Content-Length') || 0) > 4096) return error(413, 'DNS message exceeds 4096 bytes');
+    if (!request.body) return error(400, 'DNS message body is required');
+    const reader = request.body.getReader(), chunks = []; let total = 0;
+    try {
+      while (true) { const { value, done } = await reader.read(); if (done) break; total += value.byteLength; if (total > 4096) { await reader.cancel(); return error(413, 'DNS message exceeds 4096 bytes'); } chunks.push(value); }
+    } catch (_) { return error(400, 'Could not read DNS message'); }
+    payload = new Uint8Array(total); let offset = 0;
+    for (const chunk of chunks) { payload.set(chunk, offset); offset += chunk.byteLength; }
+  }
+  if (!payload || payload.byteLength < 12 || payload.byteLength > 4096) return error(400, 'DNS message length must be 12–4096 bytes');
+  try {
+    const response = await fetch(upstream.toString(), { method: 'POST', headers: { 'Content-Type': 'application/dns-message', Accept: 'application/dns-message' }, body: payload, redirect: 'manual' });
+    if (!response.ok) return error(502, 'DoH upstream returned HTTP ' + response.status);
+    if ((response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== 'application/dns-message') return error(502, 'DoH upstream returned an invalid content type');
+    const headers = new Headers(cors); headers.set('Content-Type', 'application/dns-message');
+    return new Response(response.body, { status: 200, headers });
+  } catch (_) { return error(502, 'DoH upstream request failed'); }
+}
+
 ///////////////////////////////////////////////////////主程序入口///////////////////////////////////////////////
 export default {
 	async fetch(request, env, ctx) {
@@ -37,10 +101,25 @@ export default {
 		const host = hosts[0];
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
-		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
-		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
-		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
-		if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
+		let DNS保存配置 = {};
+		if (env.KV && typeof env.KV.get === 'function') {
+			try { const raw = await env.KV.get('runtime:dns-config'); if (raw) { const parsed = JSON.parse(raw); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) DNS保存配置 = parsed; } }
+			catch (error) { console.warn('[DNS配置] KV读取失败，使用环境默认值:', error?.message || error); }
+		}
+		const DNS上游配置值 = typeof DNS保存配置.forwarding === 'string' && DNS保存配置.forwarding.trim() ? DNS保存配置.forwarding : env.DNS_FORWARD_UPSTREAM;
+		const DNSDoH配置值 = typeof DNS保存配置.doh === 'string' && DNS保存配置.doh.trim() ? DNS保存配置.doh : env.DNS_DOH_URL;
+		const DNSDoH公共上游 = typeof DNS保存配置.dohUpstream === 'string' && DNS保存配置.dohUpstream.trim() ? DNS保存配置.dohUpstream : (env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query');
+		DNS请求设置.set(request, { forwarding: 解析DNS上游(DNS上游配置值), doh: 解析DoH地址(DNSDoH配置值), dohUpstream: DNSDoH公共上游, publicDohPath: typeof DNS保存配置.publicDohPath === 'string' ? DNS保存配置.publicDohPath : null });
+		const 拨号环境默认值 = 规范化拨号参数({ tcpConcurrentDials: Number(env.TCP_CONCURRENT_DIAL) || 2, proxyConcurrentDials: Number(env.PROXY_CONCURRENT_DIAL) || 1, preloadRaceDial: ['1', 'true'].includes(String(env.PRELOAD_RACE_DIAL || '').toLowerCase()) });
+		if (!env.TCP_CONCURRENT_DIAL && 拨号环境默认值.tcpConcurrentDials !== 1 && 识别运营商(request) === 'cmcc') 拨号环境默认值.tcpConcurrentDials = 1;
+		let 拨号运行时配置 = { ...拨号环境默认值 };
+		const 是隧道请求 = upgradeHeader === 'websocket' || contentType.startsWith('application/grpc') || (request.method === 'POST' && 管理员密码 && !访问路径.startsWith('admin/') && 访问路径 !== 'login');
+		if (是隧道请求 && env.KV && typeof env.KV.get === 'function') {
+			try { const raw = await env.KV.get('runtime:connection-config'); if (raw) 拨号运行时配置 = 规范化拨号参数(JSON.parse(raw), 拨号环境默认值); }
+			catch (error) { console.warn('[连接配置] KV读取失败，使用环境默认值:', error?.message || error); }
+		}
+		拨号请求设置.set(request, 拨号运行时配置);
+		if (DNS请求设置.get(request)?.publicDohPath && 访问路径 === DNS请求设置.get(request).publicDohPath) return await 处理公共DoH请求(request, env, DNS请求设置.get(request));
 		let 默认反代IP = (`${request.cf.colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
 		if (env.PROXYIP) {
 			const proxyIPs = await 整理成数组(env.PROXYIP);
@@ -139,7 +218,50 @@ export default {
 					const authCookie = cookies.split(';').find(c => c.trim().startsWith('auth='))?.split('=')[1];
 					// 没有cookie或cookie错误，跳转到/login页面
 					if (!authCookie || authCookie !== await MD5MD5(UA + 加密秘钥 + 管理员密码)) return new Response('重定向中...', { status: 302, headers: { 'Location': '/login' } });
-					if (访问路径 === 'admin/log.json') {// 读取日志内容
+
+if (访问路径 === 'admin/connection-config') {
+const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
+if (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
+const defaults = 规范化拨号参数({ tcpConcurrentDials: Number(env.TCP_CONCURRENT_DIAL) || 2, proxyConcurrentDials: Number(env.PROXY_CONCURRENT_DIAL) || 1, preloadRaceDial: ['1', 'true'].includes(String(env.PRELOAD_RACE_DIAL || '').toLowerCase()) });
+if (!env.TCP_CONCURRENT_DIAL && defaults.tcpConcurrentDials !== 1 && 识别运营商(request) === 'cmcc') defaults.tcpConcurrentDials = 1;
+const readConfig = async () => { const raw = await env.KV.get('runtime:connection-config'); return { ...规范化拨号参数(raw ? JSON.parse(raw) : {}, defaults), override: !!raw }; };
+if (request.method === 'GET') { try { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); } catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers }); } }
+if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
+try {
+const body = await request.json(); if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
+if (body.reset === true) { if (typeof env.KV.delete === 'function') await env.KV.delete('runtime:connection-config'); else await env.KV.put('runtime:connection-config', '{}'); return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers }); }
+for (const key of ['tcpConcurrentDials', 'proxyConcurrentDials']) if (body[key] == null || !Number.isInteger(Number(body[key])) || Number(body[key]) < 1 || Number(body[key]) > 8) throw new Error(key + ' must be an integer from 1 to 8');
+if (typeof body.preloadRaceDial !== 'boolean') throw new Error('preloadRaceDial must be boolean');
+const config = 规范化拨号参数(body, defaults);
+await env.KV.put('runtime:connection-config', JSON.stringify({ ...config, updatedAt: Date.now() }));
+return new Response(JSON.stringify({ success: true, ...config, override: true }), { status: 200, headers });
+} catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers }); }
+} else if (访问路径 === 'admin/dns-config') {
+const headers = { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' };
+if (!env.KV || typeof env.KV.get !== 'function' || typeof env.KV.put !== 'function') return new Response(JSON.stringify({ error: 'KV binding unavailable' }), { status: 503, headers });
+const defaults = { forwarding: env.DNS_FORWARD_UPSTREAM || '8.8.4.4:53', doh: env.DNS_DOH_URL || 'https://cloudflare-dns.com/dns-query', dohUpstream: env.DNS_DOH_UPSTREAM_URL || 'https://cloudflare-dns.com/dns-query' };
+const readConfig = async () => {
+let saved = {}; const raw = await env.KV.get('runtime:dns-config'); if (raw) saved = JSON.parse(raw) || {};
+let publicDohPath = typeof saved.publicDohPath === 'string' && /^[a-f0-9]{48}$/.test(saved.publicDohPath) ? saved.publicDohPath : null;
+if (!publicDohPath) { publicDohPath = 创建公共DoH路径(); await env.KV.put('runtime:dns-config', JSON.stringify({ ...saved, publicDohPath, updatedAt: Date.now() })); }
+const forwardingOverride = typeof saved.forwarding === 'string' && saved.forwarding.trim() ? saved.forwarding : null;
+const dohOverride = typeof saved.doh === 'string' && saved.doh.trim() ? saved.doh : null;
+const dohUpstreamOverride = typeof saved.dohUpstream === 'string' && saved.dohUpstream.trim() ? saved.dohUpstream : null;
+return { forwarding: forwardingOverride || defaults.forwarding, doh: dohOverride || defaults.doh, dohUpstream: dohUpstreamOverride || defaults.dohUpstream, publicDohPath, forwardingOverride: !!forwardingOverride, dohOverride: !!dohOverride, dohUpstreamOverride: !!dohUpstreamOverride };
+};
+if (request.method === 'GET') { try { return new Response(JSON.stringify(await readConfig()), { status: 200, headers }); } catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 500, headers }); } }
+if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
+try {
+const body = await request.json(); if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON body');
+const forwarding = body.forwarding == null ? '' : String(body.forwarding).trim(), doh = body.doh == null ? '' : String(body.doh).trim(), dohUpstream = body.dohUpstream == null ? '' : String(body.dohUpstream).trim();
+if (body.rotatePublicPath === true) { let current = {}; try { const raw = await env.KV.get('runtime:dns-config'); if (raw) current = JSON.parse(raw) || {}; } catch (_) {} const publicDohPath = 创建公共DoH路径(); await env.KV.put('runtime:dns-config', JSON.stringify({ ...current, publicDohPath, updatedAt: Date.now() })); return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers }); }
+if (forwarding) { const parsed = new URL('tcp://' + forwarding), port = parsed.port ? Number(parsed.port) : 53; if (!parsed.hostname || !Number.isInteger(port) || port < 1 || port > 65535 || parsed.search || parsed.hash || parsed.username || parsed.password) throw new Error('DNS upstream must be host:port (TCP), e.g. 1.1.1.1:53'); }
+for (const [value, label] of [[doh, 'Worker DoH'], [dohUpstream, 'Public DoH upstream']]) { if (!value) continue; const parsed = new URL(value); if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error(label + ' must use HTTPS and cannot contain credentials'); if (label === 'Public DoH upstream' && parsed.hostname.toLowerCase() === url.hostname.toLowerCase()) throw new Error('Public DoH upstream cannot point to this Worker hostname'); }
+let current = {}; try { const raw = await env.KV.get('runtime:dns-config'); if (raw) current = JSON.parse(raw) || {}; } catch (_) {}
+await env.KV.put('runtime:dns-config', JSON.stringify({ ...current, forwarding: forwarding || null, doh: doh || null, dohUpstream: dohUpstream || null, updatedAt: Date.now() }));
+return new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
+} catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers }); }
+} else if (访问路径 === 'admin/log.json') {
 						const 读取日志内容 = await env.KV.get('log.json') || '[]';
 						return new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
 					} else if (区分大小写访问路径 === 'admin/getCloudflareUsage') {// 查询请求量
@@ -183,9 +305,9 @@ export default {
 									tcpSocket = 代理协议 === 'socks5'
 										? await socks5Connect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 										: 代理协议 === 'turn'
-											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接)
+											? await turnConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)
 											: 代理协议 === 'sstp'
-												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接)
+												? await sstpConnect(checkParsed, 检测主机, 检测端口, TCP连接, DNS请求设置.get(request)?.doh)
 												: (代理协议 === 'https' && isIPHostname(hostname)
 													? await httpsConnect(检测主机, 检测端口, new Uint8Array(0), TCP连接, checkParsed)
 													: await httpConnect(检测主机, 检测端口, new Uint8Array(0), 代理协议 === 'https', TCP连接, checkParsed));
@@ -326,7 +448,7 @@ export default {
 					}
 
 					ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Admin_Login', config_JSON));
-					return fetch(Pages静态页面 + '/admin' + url.search);
+					return fetch(Pages静态页面 + '/admin' + url.pathname.slice(6) + url.search);
 				} else if (访问路径 === 'logout' || uuidRegex.test(访问路径)) {//清除cookie并跳转到登录页面
 					const 响应 = new Response('重定向中...', { status: 302, headers: { 'Location': '/login' } });
 					响应.headers.set('Set-Cookie', 'auth=; Path=/; Max-Age=0; HttpOnly');
@@ -2201,6 +2323,7 @@ async function SSAEAD解密(cryptoKey, nonceCounter, ciphertext) {
 }
 
 async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnWrapper, yourUUID, request = null, 反代上下文 = {}, 允许木马反代 = false, 木马反代首包数据 = null, 仅建立连接 = false) {
+	const 拨号参数 = request ? (拨号请求设置.get(request) || 默认拨号参数) : 默认拨号参数;
 	const ctx反代IP = 反代上下文.反代IP || '';
 	const ctx代理类型 = 反代上下文.代理类型 !== undefined ? 反代上下文.代理类型 : null;
 	const ctx代理全局 = 反代上下文.代理全局 !== undefined ? 反代上下文.代理全局 : false;
@@ -2296,11 +2419,11 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 	}
 
 	async function 构建预加载竞速候选列表(address, port) {
-		if (!预加载竞速拨号 || isIPHostname(address)) return null;
+		if (!拨号参数.preloadRaceDial || isIPHostname(address)) return null;
 		log(`[TCP直连] 预加载竞速拨号开启，开始并发查询 ${address} 的 A/AAAA 记录`);
 		const [aRecords, aaaaRecords] = await Promise.all([
-			DoH查询(address, 'A'),
-			DoH查询(address, 'AAAA')
+			DoH查询(address, 'A', DNS请求设置.get(request)?.doh),
+			DoH查询(address, 'AAAA', DNS请求设置.get(request)?.doh)
 		]);
 		const ipv4List = [...new Set(aRecords.flatMap(r => {
 			const data = r.data;
@@ -2310,7 +2433,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 			const data = r.data;
 			return r.type === 28 && typeof data === 'string' && isIPHostname(data) ? [data] : [];
 		}))];
-		const 拨号上限 = Math.max(1, TCP并发拨号数 | 0);
+		const 拨号上限 = 拨号参数.tcpConcurrentDials;
 		const ipList = ipv4List.length >= 拨号上限
 			? ipv4List.slice(0, 拨号上限)
 			: ipv4List.concat(ipv6List.slice(0, 拨号上限 - ipv4List.length));
@@ -2328,7 +2451,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 
 	async function connectDirect(address, port, data = null, 启用预加载 = false) {
 		const 预加载候选列表 = 启用预加载 ? await 构建预加载竞速候选列表(address, port) : null;
-		const 候选列表 = 预加载候选列表 || Array.from({ length: TCP并发拨号数 }, (_, attempt) => ({ hostname: address, port, attempt }));
+		const 候选列表 = 预加载候选列表 || Array.from({ length: 拨号参数.tcpConcurrentDials }, (_, attempt) => ({ hostname: address, port, attempt }));
 		log(预加载候选列表
 			? `[TCP直连] 并发尝试 ${候选列表.length} 路: ${候选列表.map(候选 => `${候选.hostname}:${候选.port}`).join(', ')}`
 			: `[TCP直连] 并发尝试 ${候选列表.length} 路: ${address}:${port}`);
@@ -2351,7 +2474,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 
 	async function connectProxyIP(address, port, data = null, 所有反代数组 = null, 启用反代失败兜底 = true) {
 		if (所有反代数组 && 所有反代数组.length > 0) {
-			const 实际并发数 = Math.max(1, Math.floor(Number(反代并发拨号数) || 1));
+			const 实际并发数 = 拨号参数.proxyConcurrentDials;
 			for (let i = 0; i < 所有反代数组.length; i += 实际并发数) {
 				const 候选列表 = [];
 				for (let j = 0; j < 实际并发数 && i + j < 所有反代数组.length; j++) {
@@ -2421,7 +2544,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 						: await httpConnect(host, portNum, 本次首包数据, true, TCP连接, ctx代理参数);
 				} else if (ctx代理类型 === 'turn') {
 					log(`[TURN代理] 代理到: ${host}:${portNum}`);
-					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接);
+					newSocket = await turnConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2429,7 +2552,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else if (ctx代理类型 === 'sstp') {
 					log(`[SSTP代理] 代理到: ${host}:${portNum}`);
-					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接);
+					newSocket = await sstpConnect(ctx代理参数, host, portNum, TCP连接, DNS请求设置.get(request)?.doh);
 					if (有效数据长度(本次首包数据) > 0) {
 						const writer = newSocket.writable.getWriter();
 						try { await writer.write(数据转Uint8Array(本次首包数据)) }
@@ -2437,7 +2560,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					}
 				} else {
 					log(`[反代连接] 代理到: ${host}:${portNum}`);
-					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID);
+					const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID, DNS请求设置.get(request)?.doh);
 					newSocket = await connectProxyIP(`${特征码字典[0]}.tp1.${特征码字典[2]}.xyz`, 1, 本次首包数据, 所有反代数组, ctx反代兜底);
 				}
 				await 安装当前连接(newSocket, 当前连接世代, downlinkDrain);
@@ -2499,12 +2622,13 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 }
 
 async function forwardataudp(udpChunk, webSocket, respHeader, request, 响应封装器 = null) {
+	const DNS上游 = DNS请求设置.get(request)?.forwarding || { hostname: '8.8.4.4', port: 53 };
 	const 请求数据 = 数据转Uint8Array(udpChunk);
 	const 请求字节数 = 请求数据.byteLength;
-	log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> 8.8.4.4:53`);
+	log(`[UDP转发] 收到 DNS 请求: ${请求字节数}B -> ${DNS上游.hostname}:${DNS上游.port}`);
 	try {
 		const TCP连接 = 创建请求TCP连接器(request);
-		const tcpSocket = TCP连接({ hostname: '8.8.4.4', port: 53 });
+		const tcpSocket = TCP连接({ hostname: DNS上游.hostname, port: DNS上游.port });
 		let 魏烈思Header = respHeader;
 		const writer = tcpSocket.writable.getWriter();
 		await writer.write(请求数据);
@@ -4177,13 +4301,13 @@ async function writeTurnBytes(writer, bytes, timeoutMessage) {
 	await withTimeout(writer.write(bytes), CONNECT_TIMEOUT_MS, timeoutMessage);
 }
 
-async function turnConnect(proxy, targetHost, targetPort, TCP连接) {
+async function turnConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxy = { ...proxy, username: proxy.username ?? null, password: proxy.password ?? null };
 	const resolvedTargetHost = stripIPv6Brackets(targetHost);
 	/** @type {string | null} */
 	let targetIp = isIPv4(resolvedTargetHost) ? resolvedTargetHost : null;
 	if (!targetIp) {
-		const records = await DoH查询(resolvedTargetHost, 'A');
+		const records = await DoH查询(resolvedTargetHost, 'A', DoH解析服务);
 		const recordData = records.find(item => item.type === 1 && isIPv4(item.data))?.data;
 		targetIp = typeof recordData === 'string' ? recordData : null;
 	}
@@ -4364,7 +4488,7 @@ function internetChecksum(bytes, offset, length) {
 	return (~sum) & 0xffff;
 }
 
-async function sstpConnect(proxy, targetHost, targetPort, TCP连接) {
+async function sstpConnect(proxy, targetHost, targetPort, TCP连接, DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxy = { ...proxy, username: proxy.username ?? null, password: proxy.password ?? null };
 	let bufferedBytes = SSTP_EMPTY_BYTES, pppIdentifier = 1, socket = null, reader = null, writer = null;
 	let closedSettled = false, resolveClosed, rejectClosed;
@@ -4602,7 +4726,7 @@ async function sstpConnect(proxy, targetHost, targetPort, TCP连接) {
 		/** @type {string | null} */
 		let targetIp = isIPv4(target) ? target : null;
 		if (!targetIp) {
-			const records = await DoH查询(target, 'A');
+			const records = await DoH查询(target, 'A', DoH解析服务);
 			const recordData = records.find(item => item.type === 1 && isIPv4(item.data))?.data;
 			targetIp = typeof recordData === 'string' ? recordData : null;
 		}
@@ -5472,7 +5596,7 @@ const DoH记录类型映射 = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28
 async function DoH查询(域名, 记录类型, DoH解析服务 = "https://cloudflare-dns.com/dns-query") {
 	const 规范化域名 = String(域名 || '').trim().toLowerCase().replace(/\.$/, '');
 	const 规范化记录类型 = String(记录类型 || '').trim().toUpperCase();
-	const 缓存键 = `${规范化域名}:${规范化记录类型}`;
+	const 缓存键 = `${DoH解析服务}|${规范化域名}:${规范化记录类型}`;
 	const qtype = DoH记录类型映射[规范化记录类型] || 1;
 	const 当前时间戳 = Date.now();
 	const 现缓存项 = DoH缓存[缓存键];
@@ -6484,7 +6608,7 @@ function sha224(s) {
 	return hex;
 }
 
-async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000') {
+async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000', DoH解析服务 = 'https://cloudflare-dns.com/dns-query') {
 	proxyIP = proxyIP.toLowerCase();
 	function 解析地址端口字符串(str) {
 		let 地址 = str, 端口 = 443;
@@ -6529,8 +6653,8 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 		}
 
 		const [txtRecords, aRecords] = await Promise.all([
-			DoH查询(地址, 'TXT'),
-			DoH查询(地址, 'A')
+			DoH查询(地址, 'TXT', DoH解析服务),
+			DoH查询(地址, 'A', DoH解析服务)
 		]);
 
 		const txtData = txtRecords.filter(r => r.type === 16).map(r => (r.data));
@@ -6548,7 +6672,7 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 			continue;
 		}
 
-		const aaaaRecords = await DoH查询(地址, 'AAAA');
+		const aaaaRecords = await DoH查询(地址, 'AAAA', DoH解析服务);
 		const ipv6List = aaaaRecords.filter(r => r.type === 28).map(r => `[${r.data}]`);
 		if (ipv6List.length > 0) {
 			log(`[反代解析] ${地址} 未获取到TXT和A记录，使用AAAA记录，共${ipv6List.length}个结果`);
