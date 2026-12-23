@@ -58,6 +58,8 @@ jobs:
               s = re.sub(r'test\("gRPC: Mux\.Cool.*$', '', s, flags=re.S)
               p.write_text(s)
           PY
+      - name: Install runtime test dependency
+        run: npm install --no-save --no-audit --no-fund miniflare@4.20260730.0
       - name: Validate Worker and regression tests
         run: |
           node --input-type=module --check < _worker.js
