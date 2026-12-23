@@ -30,14 +30,14 @@ jobs:
           import re
           p = Path('.github/workflows/validate-worker.yml')
           s = p.read_text()
-          s = re.sub(r'      - name: Test TCP-only VLESS Mux\\.Cool sessions\\n        run: node --test EDT/scripts/test-vless-mux-cool\\.mjs\\n', '', s)
+          s = re.sub(r'      - name: Test TCP-only VLESS Mux\.Cool sessions\n        run: node --test EDT/scripts/test-vless-mux-cool\.mjs\n', '', s)
           p.write_text(s)
           p = Path('EDT/scripts/test-worker-runtime.mjs')
           if p.exists():
               s = p.read_text()
-              s = re.sub(r'const muxHeader = .*?;\\nconst muxNew = .*?;\\nconst muxData = .*?;\\nconst muxEnd = .*?;\\n', '', s, flags=re.S)
-              s = re.sub(r'// Parse server->client Mux frames.*?const ended = .*?;\\n', '', s, flags=re.S)
-              s = re.sub(r'test\("Mux\\.Cool:.*?(?=test\(|// ---- gRPC)', '', s, flags=re.S)
+              s = re.sub(r'const muxHeader = .*?;\nconst muxNew = .*?;\nconst muxData = .*?;\nconst muxEnd = .*?;\n', '', s, flags=re.S)
+              s = re.sub(r'// Parse server->client Mux frames.*?const ended = .*?;\n', '', s, flags=re.S)
+              s = re.sub(r'test\("Mux\.Cool:.*?(?=test\(|// ---- gRPC)', '', s, flags=re.S)
               p.write_text(s)
           PY
       - name: Validate Worker and regression tests
