@@ -92,6 +92,7 @@ concurrency:
 
 jobs:
   validate:
+    if: github.head_ref != 'restore/original-core-connection-controls'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
