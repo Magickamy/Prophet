@@ -1,0 +1,83 @@
+name: Validate original Prophet core
+on:
+  push:
+    branches:
+      - restore/original-core-connection-controls
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/apply-original-core-stack.py"
+      - "EDT/scripts/patch-admin-proxy.py"
+      - "EDT/scripts/test-*.py"
+      - "EDT/scripts/test-*.mjs"
+      - "EDT/admin/dashboard-theme.js"
+      - ".github/workflows/validate-original-core.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "_worker.js"
+      - "EDT/scripts/apply-original-core-stack.py"
+      - "EDT/scripts/patch-admin-proxy.py"
+      - "EDT/scripts/test-*.py"
+      - "EDT/scripts/test-*.mjs"
+      - "EDT/admin/dashboard-theme.js"
+      - ".github/workflows/validate-original-core.yml"
+permissions:
+  contents: write
+concurrency:
+  group: prophet-original-core-validation
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'push' || github.head_ref == 'restore/original-core-connection-controls'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Apply retained original-core features
+        run: |
+          python3 EDT/scripts/apply-original-core-stack.py
+          python3 EDT/scripts/patch-admin-proxy.py
+      - name: Verify patches are idempotent
+        run: |
+          python3 EDT/scripts/apply-original-core-stack.py
+          python3 EDT/scripts/patch-admin-proxy.py
+      - name: Validate Worker syntax
+        run: node --input-type=module --check < _worker.js
+      - name: Validate original-core DNS forwarding
+        run: |
+          python3 EDT/scripts/test-dns-config.py
+          python3 EDT/scripts/test-admin-dns-settings.py
+          python3 EDT/scripts/test-public-doh.py
+      - name: Validate original-core dial controls
+        run: node --test EDT/scripts/test-admin-connection-settings.mjs
+      - name: Validate dashboard and retained UI
+        run: |
+          node --test EDT/scripts/test-admin-public-doh.mjs
+          node --test EDT/scripts/test-dashboard-ui.mjs
+      - name: Validate speed-test routing
+        run: python3 EDT/scripts/test-speed-test-routing.py
+      - name: Install workerd test runtime
+        run: npm install --no-save miniflare@4.20260730.0
+      - name: Run real Worker runtime regression tests
+        run: node --test EDT/scripts/test-worker-runtime.mjs
+      - name: Commit patched original-core Worker
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet -- _worker.js; then
+            echo "Original-core Worker is already patched and validated."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _worker.js
+          git commit -m "Restore original core with DNS and Connection controls"
+          git push origin HEAD:restore/original-core-connection-controls
