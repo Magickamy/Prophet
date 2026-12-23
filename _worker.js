@@ -1255,7 +1255,6 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接�
 	if (!request.body) return new Response('Bad Request', { status: 400 });
 	const reader = request.body.getReader();
 	const remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve() };
-	let vlessMuxManager = null;
 	const 失效远端连接 = () => 失效TCP连接世代(remoteConnWrapper);
 	let isDnsQuery = false;
 	const 木马UDP上下文 = { 缓存: new Uint8Array(0), 反代地址: 反代上下文.木马反代地址 };
@@ -1442,7 +1441,6 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接�
 							if (varint有效) payload = payload.subarray(offset);
 						}
 						if (!payload.byteLength) continue;
-						if (vlessMuxManager) { await vlessMuxManager.feed(payload); continue; }
 						if (isDnsQuery) {
 							if (判断是否是木马) await 转发木马UDP数据(payload, grpcBridge, 木马UDP上下文, request);
 							else await forwardataudp(payload, grpcBridge, null, request);
@@ -1474,8 +1472,7 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接�
 							} else {
 								判断是否是木马 = false;
 								const 解析结果 = 解析魏烈思请求(首包bytes, yourUUID);
-									if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid 魏烈思 request');
-									if (解析结果.isMux) { grpcBridge.send(new Uint8Array([解析结果.version,0])); vlessMuxManager=创建MuxCool管理器({发送载荷:frame=>grpcBridge.send(frame),打开TCP:async(host,port)=>{const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()};const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}};const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true);if(!socket)throw Error('Mux TCP connect failed');return socket;}}); await vlessMuxManager.feed(解析结果.rawClientData); continue; }
+								if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid 魏烈思 request');
 								const { port, hostname, version, isUDP, rawClientData } = 解析结果;
 								log(`[gRPC] 魏烈思首包: ${hostname}:${port} | UDP: ${isUDP ? '是' : '否'}`);
 								const respHeader = new Uint8Array([version, 0]);
@@ -1504,7 +1501,6 @@ async function 处理gRPC请求(request, yourUUID, 反代上下文 = {}, 连接�
 				转发失败 = true;
 				log(`[gRPC转发] 处理失败: ${err?.message || err}`);
 			} finally {
-				await vlessMuxManager?.close();
 				const 保持木马UDP反代下行 = !转发失败 && isDnsQuery && 判断是否是木马 && 木马UDP上下文.反代地址 && 木马UDP上下文.反代Socket;
 				if (保持木马UDP反代下行) {
 					上行写入队列.清空();
@@ -1575,7 +1571,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 	serverSock.binaryType = 'arraybuffer';
 	const WS下行统计 = WS诊断日志打印 ? { waitCount: 0, waitMs: 0, maxWaitMs: 0, maxBufferedAmount: 0, waitLatency: 创建WS延迟直方图() } : null;
 	let remoteConnWrapper = { socket: null, connectingPromise: null, retryConnect: null, downlinkDrain: Promise.resolve(), wsDiagnostics: WS下行统计 };
-	let vlessMuxManager = null;
 	const 失效远端连接 = () => 失效TCP连接世代(remoteConnWrapper);
 	let isDnsQuery = false;
 	let 判断是否是木马 = null;
@@ -1921,7 +1916,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 
 	const 处理WS入站数据 = async (chunk) => {
 		let 当前块字节 = null;
-		if (vlessMuxManager) { await vlessMuxManager.feed(chunk); return; }
 		if (isDnsQuery) {
 			if (判断是否是木马) return await 转发木马UDP数据(chunk, serverSock, 木马UDP上下文, request);
 			return await forwardataudp(chunk, serverSock, null, request);
@@ -1977,11 +1971,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 			if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid 魏烈思 request');
 			const { port, hostname, version, isUDP, rawClientData } = 解析结果;
 			const respHeader = new Uint8Array([version, 0]);
-			if (解析结果.isMux) {
-				await WebSocket发送并等待(serverSock, respHeader);
-				vlessMuxManager = 创建MuxCool管理器({发送载荷: frame => WebSocket发送并等待(serverSock,frame,WS下行统计), 打开TCP: async (host,port) => { const wrapper={socket:null,connectingPromise:null,retryConnect:null,downlinkDrain:Promise.resolve()}; const fake={readyState:WebSocket.OPEN,send(){},close(){this.readyState=WebSocket.CLOSED;}}; const socket=await forwardataTCP(host,port,null,fake,null,wrapper,yourUUID,request,反代上下文,false,null,true); if(!socket) throw Error('Mux TCP connect failed'); return socket; }});
-				await vlessMuxManager.feed(rawClientData); return;
-			}
 			if (port === 80 && isSpeedTestSite(hostname) && 反代上下文.代理类型 === null) {
 				await 启用WS本地测速模式(serverSock, respHeader, rawClientData);
 				return;
@@ -2097,7 +2086,6 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, env 
 
 	const 收尾WS显式传输 = () => {
 		if (WS显式传输收尾已入队) return;
-		void vlessMuxManager?.close();
 		WS显式传输收尾已入队 = true;
 		WS显式传输停止接收 = true;
 		追加WS显式传输任务(async () => {
@@ -2320,172 +2308,18 @@ function UUID字节匹配(data, offset, uuid) {
 	return true;
 }
 
-function 创建MuxCool管理器({ 发送载荷, 打开TCP }) {
-  const 最大元数据 = 512, 最大缓存 = 2 * 1024 * 1024;
-  const 最大会话 = 16, 单会话待写上限 = 1024 * 1024, 总待写上限 = 8 * 1024 * 1024;
-  const 会话表 = new Map();
-  let 输入缓存 = new Uint8Array(0), 总待写字节 = 0, 已关闭 = false;
-  let 发送链 = Promise.resolve();
-  const 发送 = (数据) => {
-    发送链 = 发送链.then(() => { if (!已关闭) return 发送载荷(数据); });
-    发送链.catch(() => {});
-    return 发送链;
-  };
-  const 组帧 = (id, 状态, 数据 = null) => {
-    const payload = 数据 ? 数据转Uint8Array(数据) : new Uint8Array(0);
-    if (payload.byteLength > 65535) throw new Error("Mux.Cool payload exceeds 65535 bytes");
-    const metadata = new Uint8Array([id >>> 8, id & 255, 状态, payload.byteLength ? 1 : 0]);
-    const extra = payload.byteLength ? 拼接字节数据(new Uint8Array([payload.byteLength >>> 8, payload.byteLength & 255]), payload) : new Uint8Array(0);
-    const frame = new Uint8Array(2 + metadata.byteLength + extra.byteLength);
-    frame[0] = 0; frame[1] = metadata.byteLength; frame.set(metadata, 2); frame.set(extra, 2 + metadata.byteLength);
-    return frame;
-  };
-  const 发送数据 = async (id, 数据) => {
-    const bytes = 数据转Uint8Array(数据);
-    for (let offset = 0; offset < bytes.byteLength; offset += 65535) {
-      await 发送(组帧(id, 2, bytes.subarray(offset, Math.min(bytes.byteLength, offset + 65535))));
-    }
-  };
-  const 关闭会话 = async (session, 回送End) => {
-    if (!session || session.closed) return;
-    session.closed = true;
-    if (会话表.get(session.id) === session) 会话表.delete(session.id);
-    try { session.reader?.cancel?.(); } catch (_) {}
-    try { session.writer?.close?.(); } catch (_) {}
-    try { session.remote?.close?.(); } catch (_) {}
-    try { session.cleanup?.(); } catch (_) {}
-    if (回送End && !已关闭) { try { await 发送(组帧(session.id, 3)); } catch (_) {} }
-  };
-  const 安排写入 = (session, 数据) => {
-    const bytes = 数据转Uint8Array(数据);
-    if (!bytes.byteLength || session.closed) return;
-    if (session.pendingBytes + bytes.byteLength > 单会话待写上限 || 总待写字节 + bytes.byteLength > 总待写上限) {
-      void 关闭会话(session, true);
-      return;
-    }
-    session.pendingBytes += bytes.byteLength; 总待写字节 += bytes.byteLength;
-    session.writeChain = session.writeChain.then(async () => {
-      await session.ready;
-      if (!session.closed) await session.writer.write(bytes);
-    }).catch((error) => { void 关闭会话(session, true); }).finally(() => {
-      session.pendingBytes -= bytes.byteLength; 总待写字节 -= bytes.byteLength;
-    });
-    session.writeChain.catch(() => {});
-  };
-  const 解码新地址 = (metadata) => {
-    if (metadata.byteLength < 8) throw new Error("Mux.Cool New metadata is truncated");
-    if (metadata[4] !== 1) throw new Error("Mux.Cool supports TCP sessions only");
-    const port = (metadata[5] << 8) | metadata[6], type = metadata[7];
-    let cursor = 8, host = "";
-    if (!port) throw new Error("Mux.Cool destination port is invalid");
-    if (type === 1) {
-      if (metadata.byteLength !== cursor + 4) throw new Error("Mux.Cool IPv4 metadata length is invalid");
-      host = Array.from(metadata.subarray(cursor, cursor + 4)).join(".");
-    } else if (type === 2) {
-      if (metadata.byteLength < cursor + 1) throw new Error("Mux.Cool domain metadata is truncated");
-      const length = metadata[cursor++];
-      if (!length || metadata.byteLength !== cursor + length) throw new Error("Mux.Cool domain length is invalid");
-      host = new TextDecoder().decode(metadata.subarray(cursor, cursor + length));
-    } else if (type === 3) {
-      if (metadata.byteLength !== cursor + 16) throw new Error("Mux.Cool IPv6 metadata length is invalid");
-      const parts = [];
-      for (let i = 0; i < 8; i++) parts.push(((metadata[cursor + i * 2] << 8) | metadata[cursor + i * 2 + 1]).toString(16));
-      host = parts.join(":");
-    } else throw new Error("Mux.Cool address type is invalid");
-    return { host, port };
-  };
-  const 创建会话 = (id, metadata, payload) => {
-    if (id === 0 || 会话表.has(id)) throw new Error("Mux.Cool session ID is invalid or duplicated");
-    if (会话表.size >= 最大会话) throw new Error("Mux.Cool session limit exceeded");
-    const target = 解码新地址(metadata);
-    const session = { id, ...target, remote: null, cleanup: null, writer: null, reader: null, pendingBytes: 0, writeChain: Promise.resolve(), ready: null, closed: false };
-    会话表.set(id, session);
-    session.ready = Promise.resolve().then(() => 打开TCP(session.host, session.port)).then((result) => {
-      if (session.closed) { try { (result?.socket || result)?.close?.(); } catch (_) {} return; }
-      session.remote = result.socket || result; session.cleanup = result.cleanup || null;
-      session.writer = session.remote.writable.getWriter(); session.reader = session.remote.readable.getReader();
-      void (async () => {
-        try {
-          while (!session.closed) {
-            const item = await session.reader.read();
-            if (item.done) break;
-            if (item.value?.byteLength) await 发送数据(id, item.value);
-          }
-          await 关闭会话(session, true);
-        } catch (_) { await 关闭会话(session, true); }
-      })();
-    }).catch((error) => { void 关闭会话(session, true); throw error; });
-    session.ready.catch(() => {});
-    if (payload?.byteLength) 安排写入(session, payload);
-  };
-  const 处理帧 = (metadata, payload) => {
-    if (metadata.byteLength < 4) throw new Error("Mux.Cool metadata is too short");
-    const id = (metadata[0] << 8) | metadata[1], status = metadata[2], opt = metadata[3];
-    if (opt & 0xfe) throw new Error("Mux.Cool option bits are unsupported");
-    if (status === 1) {
-      try { 创建会话(id, metadata, payload); }
-      catch (_) { void 发送(组帧(id, 3)); }
-      return;
-    }
-    if (status === 4) return;
-    const session = 会话表.get(id);
-    if (!session) { if (status === 2) void 发送(组帧(id, 3)); return; }
-    if (metadata.byteLength !== 4) throw new Error("Mux.Cool TCP metadata has unexpected fields");
-    if (status === 2) { if (payload?.byteLength) 安排写入(session, payload); return; }
-    if (status === 3) {
-      if (payload?.byteLength) 安排写入(session, payload);
-      void session.writeChain.finally(() => 关闭会话(session, false));
-      return;
-    }
-    throw new Error("Mux.Cool status is invalid");
-  };
-  const feed = (chunk) => {
-    if (已关闭) throw new Error("Mux.Cool carrier is closed");
-    const incoming = 数据转Uint8Array(chunk);
-    if (输入缓存.byteLength + incoming.byteLength > 最大缓存) throw new Error("Mux.Cool input buffer limit exceeded");
-    输入缓存 = 输入缓存.byteLength ? 拼接字节数据(输入缓存, incoming) : incoming.slice();
-    while (输入缓存.byteLength >= 2) {
-      const metadataLength = (输入缓存[0] << 8) | 输入缓存[1];
-      if (metadataLength < 4 || metadataLength > 最大元数据) throw new Error("Mux.Cool metadata length is invalid");
-      if (输入缓存.byteLength < 2 + metadataLength) break;
-      const metadata = 输入缓存.subarray(2, 2 + metadataLength), opt = metadata[3];
-      let frameLength = 2 + metadataLength, payload = null;
-      if (opt & 1) {
-        if (输入缓存.byteLength < frameLength + 2) break;
-        const payloadLength = (输入缓存[frameLength] << 8) | 输入缓存[frameLength + 1];
-        frameLength += 2;
-        if (输入缓存.byteLength < frameLength + payloadLength) break;
-        payload = 输入缓存.subarray(frameLength, frameLength + payloadLength);
-        frameLength += payloadLength;
-      }
-      处理帧(metadata, payload);
-      输入缓存 = 输入缓存.slice(frameLength);
-    }
-  };
-  const close = async () => {
-    if (已关闭) return;
-    已关闭 = true;
-    const current = Array.from(会话表.values());
-    await Promise.all(current.map((session) => 关闭会话(session, false)));
-    会话表.clear(); 输入缓存 = new Uint8Array(0);
-  };
-  return { feed, close, stats: () => ({ sessions: 会话表.size, pendingBytes: 总待写字节 }) };
-}
-
 function 解析魏烈思请求(chunk, token) {
 	const data = 数据转Uint8Array(chunk);
 	const length = data.byteLength;
-	if (length < 19) return { hasError: true, message: 'Invalid data' };
+	if (length < 24) return { hasError: true, message: 'Invalid data' };
 	const version = data[0];
 	if (!UUID字节匹配(data, 1, token)) return { hasError: true, message: 'Invalid uuid' };
 
 	const optLen = data[17];
 	const cmdIndex = 18 + optLen;
-	if (length < cmdIndex + 1) return { hasError: true, message: 'Invalid data' };
+	if (length < cmdIndex + 4) return { hasError: true, message: 'Invalid data' };
 
 	const cmd = data[cmdIndex];
-	if (cmd === 3) return { hasError: false, isMux: true, version, rawClientData: data.subarray(cmdIndex + 1) };
-	if (length < cmdIndex + 4) return { hasError: true, message: 'Invalid data' };
 	let isUDP = false;
 	if (cmd === 1) { } else if (cmd === 2) { isUDP = true } else { return { hasError: true, message: 'Invalid command' } }
 
@@ -3246,7 +3080,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	const grain = 创建Grain收纳器(上行合包目标字节, true);
 	const 合包目标最小字节 = 16 * 1024, 合包目标中间字节 = 32 * 1024;
 	const 合包最大等待毫秒 = 2;
-	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节, 当前合包上限 = 合包目标最小字节;
+	let 最近入队时间 = 0, 入站速率EWMA = 0, 当前合包目标 = 合包目标最小字节;
 	const 更新合包目标 = (chunkBytes, now) => {
 		if (最近入队时间) {
 			const elapsed = Math.max(1, now - 最近入队时间);
@@ -3259,12 +3093,6 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 		else if (averageWriteMs >= 3 || 入站速率EWMA < 2048) 当前合包目标 = 合包目标最小字节;
 		else if (入站速率EWMA < 8192) 当前合包目标 = 合包目标中间字节;
 		else 当前合包目标 = 上行合包目标字节;
-		// Merge up to the full 64 KiB per write only when the write pipeline is the bottleneck, i.e. when
-		// concurrent writes x current batch size / smoothed write latency cannot carry the ingress rate.
-		// The start threshold above is unchanged, so an idle queue never waits longer because of this.
-		const 写入毫秒 = 写入往返估计 ?? 0;
-		const 管线容量 = 写入毫秒 > 0 ? 连接参数.maxConcurrentWrites * 当前合包目标 / 写入毫秒 : Infinity;
-		当前合包上限 = 管线容量 < 入站速率EWMA ? 上行合包目标字节 : 当前合包目标;
 	};
 	let draining = false;
 	let closed = false;
@@ -3314,7 +3142,7 @@ function 创建上行写入队列({ 获取写入器, 获取连接任务 = null, 
 	};
 
 	const bundle = () => {
-		const packed = grain.合包(当前合包上限);
+		const packed = grain.合包(当前合包目标);
 		if (!packed) return null;
 		metrics.batches++;
 		metrics.batchBytes += packed.chunk.byteLength;

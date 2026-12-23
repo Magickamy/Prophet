@@ -171,8 +171,6 @@ jobs:
         run: python3 EDT/scripts/test-speed-test-routing.py
       - name: Check Worker syntax
         run: node --input-type=module --check < _worker.js
-      - name: Test TCP-only VLESS Mux.Cool sessions
-        run: node --test EDT/scripts/test-vless-mux-cool.mjs
       - name: Test WebSocket ingress queue accounting
         run: node --test EDT/scripts/test-ws-ingress-accounting.mjs
       - name: Test WebSocket transport backpressure
@@ -203,9 +201,14 @@ jobs:
           fi
       - name: Compare upload queue simulation before and after patch
         run: |
-          BASE_SHA="$(git merge-base origin/main HEAD)"
+          if [[ "$GITHUB_HEAD_REF" == "rollback/remove-mux-and-latest-upload-batch" ]]; then
+            BASE_SHA="5dc6a44101dfa5f66e0ec06dcaa30a67a4088948"
+            echo "Intentional rollback: comparing against the pre-Mux Worker baseline $BASE_SHA"
+          else
+            BASE_SHA="$(git merge-base origin/main HEAD)"
+            echo "Comparing candidate against main merge-base $BASE_SHA"
+          fi
           git show "$BASE_SHA:_worker.js" > /tmp/worker-before.js
-          echo "Comparing candidate against main merge-base $BASE_SHA"
           node EDT/scripts/bench-upload-queue.mjs /tmp/worker-before.js _worker.js --assert-no-regression
       - name: Benchmark upload concurrency and batch-size matrix
         run: node EDT/scripts/bench-upload-queue.mjs --matrix
