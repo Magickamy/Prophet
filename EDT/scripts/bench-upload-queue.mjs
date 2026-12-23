@@ -51,7 +51,7 @@ async function run(path, { chunk, everyMs, latencyMs, bytesPerMs, burst = 1, tot
       resolve();
     }, free - now + latencyMs);
   }) };
-  const queue = create({ 获取写入器: () => writer, 关闭连接(e) { throw e; } });
+  const queue = create({ 获取写入器: () => writer, 关闭连接(e) { throw e; }, 连接参数: { maxConcurrentWrites: maxPending } });
   const count = Math.floor(total / chunk);
   for (let n = 0; n < count; n++) setTimeout(() => {
     arrived[n] = now;
