@@ -1,4 +1,4 @@
-name: Publish Worker Release
+name: Build Worker Release Package
 
 on:
   workflow_dispatch:
@@ -10,14 +10,14 @@ on:
       - "EDT/**"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: publish-worker-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  package:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -49,16 +49,14 @@ jobs:
       - name: Run real Worker runtime regression tests
         run: node --test EDT/scripts/test-worker-runtime.mjs
 
-      - name: Read Worker release metadata
+      - name: Read Worker package metadata
         id: meta
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
-          TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Package exact Worker and complete admin site
@@ -75,42 +73,20 @@ jobs:
           done
           sha256sum release-assets/_worker.js release-assets/cloudflare-pages-worker.zip
 
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release tag already exists: $TAG" >&2
-            exit 1
-          fi
-          cat > release-assets/notes.md <<EOF
-          Prophet Worker release $VERSION.
-
-          - Source commit: $SOURCE_SHA
-          - Core baseline: 81ffc177e4ae79b9d8136487ac7c4b3ef3394371
-          - Transport: original-core VLESS + WebSocket + TLS
-          - DNS: configurable forwarding, DoH resolver and randomized public DoH endpoint
-          - Connection controls: TCP concurrent dials, proxy concurrent dials, preload DNS race
-          - ZIP includes the exact validated _worker.js at archive root and the complete EDT static site.
-          - Included UI: unified admin dashboard, browser speed test, DNS/DoH and Connection settings.
-          - The archive is ready for manual Cloudflare Pages upload.
-          - This workflow publishes to GitHub only; it does not deploy to Cloudflare production.
-          EOF
-          gh release create "$TAG" \
-            release-assets/cloudflare-pages-worker.zip \
-            release-assets/_worker.js \
-            --title "Worker $VERSION" \
-            --target "$SOURCE_SHA" \
-            --notes-file release-assets/notes.md
+      - name: Upload manual Cloudflare Pages package
+        uses: actions/upload-artifact@v6
+        with:
+          name: prophet-worker-release-package
+          path: |
+            release-assets/cloudflare-pages-worker.zip
+            release-assets/_worker.js
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Summary
         if: always()
         run: |
-          echo "Worker release: ${{ steps.meta.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Tag: ${{ steps.meta.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Package: Worker + admin/login/error static assets" >> "$GITHUB_STEP_SUMMARY"
-          echo "Cloudflare deployment: not attempted" >> "$GITHUB_STEP_SUMMARY"
+          echo "Worker release version: ${{ steps.meta.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source commit: ${{ steps.meta.outputs.source_sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package: cloudflare-pages-worker.zip + exact _worker.js" >> "$GITHUB_STEP_SUMMARY"
+          echo "Cloudflare production deployment: not attempted" >> "$GITHUB_STEP_SUMMARY"
