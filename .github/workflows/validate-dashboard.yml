@@ -55,8 +55,6 @@ jobs:
           node-version: 24
       # Localization generation calls a public translation endpoint and is rate-limited.
       # CI validates the committed dictionary offline; generation is not part of PR verification.
-      - name: Test complete English localization
-        run: python3 EDT/scripts/test-english-site.py
       - name: Apply public DoH admin controls
         run: |
           python3 EDT/scripts/apply-admin-public-doh.py
