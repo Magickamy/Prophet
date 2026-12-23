@@ -190,7 +190,7 @@ const_admin_apis = r'''
 \t\t\t\t\t\t\tawait env.KV.put('runtime:dns-config', JSON.stringify({ ...current, forwarding: forwarding || null, doh: doh || null, dohUpstream: dohUpstream || null, updatedAt: Date.now() }));
 \t\t\t\t\t\t\treturn new Response(JSON.stringify({ success: true, ...(await readConfig()) }), { status: 200, headers });
 \t\t\t\t\t\t} catch (error) { return new Response(JSON.stringify({ error: error?.message || String(error) }), { status: 400, headers }); }
-\t\t\t\t\t} else if (访问路径 === 'admin/log.json')''';
+\t\t\t\t\t} else if (访问路径 === 'admin/log.json') {''';
 const_admin_apis = const_admin_apis.replace("\\t", "");
 replace_once(
     "\t\t\t\t\tif (访问路径 === 'admin/log.json') {// 读取日志内容",
