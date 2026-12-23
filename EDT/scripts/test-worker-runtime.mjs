@@ -4,11 +4,21 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { Log, LogLevel, Miniflare } from "miniflare";
 
 const uuid = "11111111-2222-4333-8444-555555555555";
 const uuidBytes = Buffer.from(uuid.replace(/-/g, ""), "hex");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const md5 = value => createHash("md5").update(value).digest("hex");
+function adminAuthHeaders(userAgent = "Prophet runtime test") {
+  const password = uuid;
+  const key = "勿动此默认密钥，有需求请自行通过添加变量KEY进行修改";
+  const first = md5(userAgent + key + password);
+  const cookie = md5(first.slice(7, 27));
+  return { "user-agent": userAgent, cookie: "auth=" + cookie };
+}
+
 const until = async (fn, what, ms = 4000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (fn()) return;
   assert.fail("timed out waiting for " + what);
@@ -61,6 +71,50 @@ async function openWs() {
 }
 
 const vless = (port, cmd = 1) => Buffer.concat([Buffer.from([0]), uuidBytes, Buffer.from([0, cmd, port >> 8, port & 255, 1, 127, 0, 0, 1])]);
+
+
+test("authenticated Connection API reads, validates, saves and resets original core dial settings", async () => {
+  const headers = adminAuthHeaders();
+  const url = "http://worker.test/admin/connection-config";
+  let response = await mf.dispatchFetch(url, { headers });
+  assert.equal(response.status, 200);
+  let data = await response.json();
+  assert.equal(data.tcpConcurrentDials, 2);
+  assert.equal(data.proxyConcurrentDials, 1);
+  assert.equal(data.preloadRaceDial, false);
+  assert.equal(data.override, false);
+
+  response = await mf.dispatchFetch(url, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.equal(data.success, true);
+  assert.equal(data.tcpConcurrentDials, 3);
+  assert.equal(data.proxyConcurrentDials, 2);
+  assert.equal(data.preloadRaceDial, true);
+
+  response = await mf.dispatchFetch(url, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ tcpConcurrentDials: 9, proxyConcurrentDials: 1, preloadRaceDial: false }),
+  });
+  assert.equal(response.status, 400, "out-of-range dial counts must be rejected");
+
+  response = await mf.dispatchFetch(url, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ reset: true }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.equal(data.override, false);
+  assert.equal(data.tcpConcurrentDials, 2);
+  assert.equal(data.proxyConcurrentDials, 1);
+  assert.equal(data.preloadRaceDial, false);
+});
 
 test("WebSocket upgrade returns 101 with and without runtime connection config in KV", async () => {
   (await openWs()).ws.close();
