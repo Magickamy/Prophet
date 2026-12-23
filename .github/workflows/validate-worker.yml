@@ -92,7 +92,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.head_ref != 'restore/original-core-connection-controls'
+    if: false # Superseded by validate-original-core.yml after restoring the original Worker core.
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
