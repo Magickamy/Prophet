@@ -7,6 +7,8 @@ if "const 原始核心功能栈已恢复 = true;" in source:
     raise SystemExit(0)
 def replace_once(old, new, label):
     global source
+    old = old.replace("\\t", "\t").replace("\\n", "\n")
+    new = new.replace("\\t", "\t").replace("\\n", "\n")
     count = source.count(old)
     if count != 1: raise SystemExit(f"{label}: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
