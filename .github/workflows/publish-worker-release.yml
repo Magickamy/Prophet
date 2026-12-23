@@ -30,54 +30,31 @@ jobs:
         with:
           node-version: 24
 
-      - name: Apply XHTTP Cloudflare compatibility patch
-        run: python3 EDT/scripts/apply-xhttp-config.py
-
-      - name: Apply configurable DNS upstreams
+      - name: Validate committed original-core Worker and admin assets
         run: |
-          python3 EDT/scripts/apply-dns-config.py
-          python3 EDT/scripts/apply-dns-config.py
-
-      - name: Apply authenticated admin DNS settings
-        run: |
-          python3 EDT/scripts/apply-admin-dns-settings.py
-          python3 EDT/scripts/apply-admin-dns-settings.py
-
-      - name: Apply public DoH endpoint and randomized path
-        run: |
-          python3 EDT/scripts/apply-public-doh.py
-          python3 EDT/scripts/apply-public-doh.py
-          python3 EDT/scripts/apply-random-public-doh.py
-          python3 EDT/scripts/apply-random-public-doh.py
-
-      - name: Build complete English admin and auth pages
-        run: python3 EDT/scripts/build-english-site.py
-
-      - name: Apply and verify admin DoH controls
-        run: |
-          python3 EDT/scripts/apply-admin-public-doh.py
-          python3 EDT/scripts/apply-admin-public-doh.py
-          python3 EDT/scripts/test-english-site.py
+          set -euo pipefail
+          node --input-type=module --check < _worker.js
           node --check EDT/admin/dashboard-theme.js
-          node --test EDT/scripts/test-dashboard-ui.mjs
+          python3 EDT/scripts/test-dns-config.py
+          python3 EDT/scripts/test-admin-dns-settings.py
+          python3 EDT/scripts/test-public-doh.py
+          python3 EDT/scripts/test-speed-test-routing.py
+          python3 EDT/scripts/test-english-site.py
+          node --test EDT/scripts/test-admin-connection-settings.mjs
           node --test EDT/scripts/test-admin-public-doh.mjs
+          node --test EDT/scripts/test-dashboard-ui.mjs
 
-      - name: Validate Worker and package metadata
+      - name: Install workerd test runtime
+        run: npm install --no-save --no-audit --no-fund miniflare@4.20260730.0
+
+      - name: Run real Worker runtime regression tests
+        run: node --test EDT/scripts/test-worker-runtime.mjs
+
+      - name: Read Worker release metadata
         id: meta
         shell: bash
         run: |
           set -euo pipefail
-          python3 EDT/scripts/test-xhttp-config.py
-          python3 EDT/scripts/test-dns-config.py
-          python3 EDT/scripts/test-admin-dns-settings.py
-          python3 EDT/scripts/test-public-doh.py
-          node --input-type=module --check < _worker.js
-          node --test EDT/scripts/test-websocket-transport.mjs
-          node --test EDT/scripts/test-upload-pipeline.mjs
-          node --test EDT/scripts/test-admin-connection-settings.mjs
-          node --test EDT/scripts/test-byob-large-buffer-reuse.mjs
-          node --test EDT/scripts/test-ws-diagnostics.mjs
-          if [[ -f EDT/scripts/test-ws-ingress-accounting.mjs ]]; then node --test EDT/scripts/test-ws-ingress-accounting.mjs; fi
           VERSION="$(sed -n "s/^[[:space:]]*const Version = '\\([^']*\\)'.*/\\1/p" _worker.js | head -n1)"
           test -n "$VERSION"
           TAG="worker-$(printf '%s' "$VERSION" | sed 's/[^A-Za-z0-9._-]/-/g; s/[.]/-/g')-$(git rev-parse --short=8 HEAD)"
@@ -85,7 +62,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Package complete Cloudflare Pages project
+      - name: Package exact Worker and complete admin site
         run: |
           set -euo pipefail
           mkdir -p release-assets/pages
@@ -94,7 +71,6 @@ jobs:
           cp _worker.js release-assets/pages/_worker.js
           cp _worker.js release-assets/_worker.js
           (cd release-assets/pages && zip -qr ../cloudflare-pages-worker.zip .)
-          unzip -l release-assets/cloudflare-pages-worker.zip
           for asset in _worker.js admin/index.html admin/dashboard-theme.css admin/dashboard-theme.js admin/language-en.js admin/language-en.json admin/auth-theme.css login/index.html noADMIN/index.html noKV/index.html; do
             unzip -Z1 release-assets/cloudflare-pages-worker.zip | grep -Fx "$asset"
           done
@@ -116,11 +92,12 @@ jobs:
           Prophet Worker release $VERSION.
 
           - Source commit: $SOURCE_SHA
-          - Transport: VLESS + WebSocket + TLS
-          - WebSocket path: /members/=
-          - ZIP includes the exact _worker.js at archive root and the complete EDT static site.
-          - Included UI: unified English admin dashboard, randomized DoH controls, and matching login/configuration-state screens.
-          - Included localization: generated English dictionary and runtime for admin, login, no-admin and no-KV pages.
+          - Core baseline: 81ffc177e4ae79b9d8136487ac7c4b3ef3394371
+          - Transport: original-core VLESS + WebSocket + TLS
+          - DNS: configurable forwarding, DoH resolver and randomized public DoH endpoint
+          - Connection controls: TCP concurrent dials, proxy concurrent dials, preload DNS race
+          - ZIP includes the exact validated _worker.js at archive root and the complete EDT static site.
+          - Included UI: unified admin dashboard, browser speed test, DNS/DoH and Connection settings.
           - The archive is ready for manual Cloudflare Pages upload.
           - This workflow publishes to GitHub only; it does not deploy to Cloudflare production.
           EOF
