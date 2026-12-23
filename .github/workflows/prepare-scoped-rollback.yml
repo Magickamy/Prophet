@@ -55,6 +55,7 @@ jobs:
               s = re.sub(r'const muxHeader = .*?;\nconst muxNew = .*?;\nconst muxData = .*?;\nconst muxEnd = .*?;\n', '', s, flags=re.S)
               s = re.sub(r'// Parse server->client Mux frames.*?const ended = .*?;\n', '', s, flags=re.S)
               s = re.sub(r'test\("Mux\.Cool:.*?(?=test\(|// ---- gRPC)', '', s, flags=re.S)
+              s = re.sub(r'test\("gRPC: Mux\.Cool.*$', '', s, flags=re.S)
               p.write_text(s)
           PY
       - name: Validate Worker and regression tests
