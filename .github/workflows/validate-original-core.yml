@@ -50,6 +50,8 @@ jobs:
         run: |
           python3 EDT/scripts/apply-original-core-stack.py
           python3 EDT/scripts/patch-admin-proxy.py
+      - name: Inspect restored admin route block
+        run: sed -n '250,275p' _worker.js
       - name: Validate Worker syntax
         run: node --input-type=module --check < _worker.js
       - name: Validate original-core DNS forwarding
