@@ -7,7 +7,7 @@ import vm from "node:vm";
 const workerPath = fileURLToPath(new URL("../../_worker.js", import.meta.url));
 const source = readFileSync(workerPath, "utf8");
 const start = source.indexOf("function 创建WS延迟直方图()");
-const end = source.indexOf("\nlet TCP并发拨号数", start);
+const end = source.indexOf("\nconst 拨号请求设置", start);
 assert.notEqual(start, -1, "latency histogram helper must exist");
 assert.notEqual(end, -1, "latency histogram helper boundary must exist");
 const helpers = vm.runInNewContext(source.slice(start, end) + "\n({ create: 创建WS延迟直方图, record: 记录WS延迟, summarize: 汇总WS延迟 })");
