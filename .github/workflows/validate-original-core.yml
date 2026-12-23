@@ -2,6 +2,7 @@ name: Validate original Prophet core
 on:
   push:
     branches:
+      - main
       - restore/original-core-connection-controls
     paths:
       - "_worker.js"
@@ -29,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.event_name == 'push' || github.head_ref == 'restore/original-core-connection-controls'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -70,7 +71,7 @@ jobs:
       - name: Run real Worker runtime regression tests
         run: node --test EDT/scripts/test-worker-runtime.mjs
       - name: Commit patched original-core Worker
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/restore/original-core-connection-controls'
         run: |
           if git diff --quiet -- _worker.js; then
             echo "Original-core Worker is already patched and validated."
