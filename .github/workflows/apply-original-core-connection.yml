@@ -5,6 +5,7 @@ on:
       - restore/original-core-connection-controls
     paths:
       - "EDT/scripts/apply-original-core-connection.py"
+      - "EDT/scripts/test-admin-connection-settings.mjs"
       - ".github/workflows/apply-original-core-connection.yml"
 permissions:
   contents: write
