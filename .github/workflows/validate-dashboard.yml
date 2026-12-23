@@ -53,8 +53,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Build complete English UI dictionary
-        run: python3 EDT/scripts/build-english-site.py
+      # Localization generation calls a public translation endpoint and is rate-limited.
+      # CI validates the committed dictionary offline; generation is not part of PR verification.
       - name: Test complete English localization
         run: python3 EDT/scripts/test-english-site.py
       - name: Apply public DoH admin controls
