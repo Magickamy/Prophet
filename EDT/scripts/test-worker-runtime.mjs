@@ -76,7 +76,7 @@ const vless = (port, cmd = 1) => Buffer.concat([Buffer.from([0]), uuidBytes, Buf
 test("authenticated Connection API reads, validates, saves and resets original core dial settings", async () => {
   const headers = adminAuthHeaders();
   const url = "http://worker.test/admin/connection-config";
-  let response = await mf.dispatchFetch(url, { headers });
+  let response = await mf.dispatchFetch(url, { headers, redirect: "manual" });
   assert.equal(response.status, 200);
   let data = await response.json();
   assert.equal(data.tcpConcurrentDials, 2);
@@ -86,6 +86,7 @@ test("authenticated Connection API reads, validates, saves and resets original c
 
   response = await mf.dispatchFetch(url, {
     method: "POST",
+    redirect: "manual",
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }),
   });
