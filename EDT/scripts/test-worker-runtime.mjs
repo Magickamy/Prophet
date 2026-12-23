@@ -7,15 +7,13 @@ import { readFileSync } from "node:fs";
 import { Log, LogLevel, Miniflare } from "miniflare";
 
 const uuid = "11111111-2222-4333-8444-555555555555";
-const adminPassword = "runtime-admin";
-const adminKey = "runtime-key";
 const uuidBytes = Buffer.from(uuid.replace(/-/g, ""), "hex");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function adminAuthHeaders(userAgent = "Prophet runtime test") {
   const login = await mf.dispatchFetch("http://worker.test/login", {
     method: "POST",
     headers: { "user-agent": userAgent, "content-type": "application/x-www-form-urlencoded" },
-    body: "password=" + encodeURIComponent(adminPassword),
+    body: "password=" + encodeURIComponent(uuid),
     redirect: "manual",
   });
   assert.equal(login.status, 200, "test login must succeed before calling the authenticated admin API");
@@ -35,7 +33,7 @@ before(async () => {
   mf = new Miniflare({
     log: new Log(LogLevel.NONE), modules: true, compatibilityDate: "2025-11-04",
     script: readFileSync(new URL("../../_worker.js", import.meta.url), "utf8"),
-    bindings: { UUID: uuid, ADMIN: adminPassword, KEY: adminKey }, kvNamespaces: ["KV"],
+    bindings: { UUID: uuid }, kvNamespaces: ["KV"],
   });
   kv = await mf.getKVNamespace("KV");
 });
