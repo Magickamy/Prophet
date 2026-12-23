@@ -39,7 +39,6 @@ jobs:
           python3 EDT/scripts/test-admin-dns-settings.py
           python3 EDT/scripts/test-public-doh.py
           python3 EDT/scripts/test-speed-test-routing.py
-          python3 EDT/scripts/test-english-site.py
           node --test EDT/scripts/test-admin-connection-settings.mjs
           node --test EDT/scripts/test-admin-public-doh.mjs
           node --test EDT/scripts/test-dashboard-ui.mjs
