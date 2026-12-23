@@ -7,7 +7,7 @@ on:
         description: "Deploy the published release to Cloudflare Pages"
         required: true
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
