@@ -1,0 +1,54 @@
+name: Prepare scoped rollback
+on:
+  push:
+    branches:
+      - rollback/remove-mux-and-latest-upload-batch
+permissions:
+  contents: write
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rollback/remove-mux-and-latest-upload-batch
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Revert Mux and latest upload batching only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git revert --no-edit 30af9d50731b5fa5e41562eac33a8604d89772cf
+          git revert --no-edit b920ad1adb0e4cc5c4c803a8a0f72f1c66b2c578
+      - name: Remove Mux-only validation and keep ordinary runtime tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('.github/workflows/validate-worker.yml')
+          s = p.read_text()
+          s = re.sub(r'      - name: Test TCP-only VLESS Mux\\.Cool sessions\\n        run: node --test EDT/scripts/test-vless-mux-cool\\.mjs\\n', '', s)
+          p.write_text(s)
+          p = Path('EDT/scripts/test-worker-runtime.mjs')
+          if p.exists():
+              s = p.read_text()
+              s = re.sub(r'const muxHeader = .*?;\\nconst muxNew = .*?;\\nconst muxData = .*?;\\nconst muxEnd = .*?;\\n', '', s, flags=re.S)
+              s = re.sub(r'// Parse server->client Mux frames.*?const ended = .*?;\\n', '', s, flags=re.S)
+              s = re.sub(r'test\("Mux\\.Cool:.*?(?=test\(|// ---- gRPC)', '', s, flags=re.S)
+              p.write_text(s)
+          PY
+      - name: Validate Worker and regression tests
+        run: |
+          node --input-type=module --check < _worker.js
+          node --test EDT/scripts/test-upload-pipeline.mjs
+          node --test EDT/scripts/test-worker-runtime.mjs
+      - name: Commit rollback preparation
+        run: |
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m 'test: remove Mux-only runtime coverage after rollback'
+            git push origin rollback/remove-mux-and-latest-upload-batch
+          fi
