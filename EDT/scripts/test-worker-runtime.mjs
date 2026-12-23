@@ -4,7 +4,6 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { Log, LogLevel, Miniflare } from "miniflare";
 
 const uuid = "11111111-2222-4333-8444-555555555555";
@@ -12,13 +11,18 @@ const adminPassword = "runtime-admin";
 const adminKey = "runtime-key";
 const uuidBytes = Buffer.from(uuid.replace(/-/g, ""), "hex");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const md5 = value => createHash("md5").update(value).digest("hex");
-function adminAuthHeaders(userAgent = "Prophet runtime test") {
-  const password = adminPassword;
-  const key = adminKey;
-  const first = md5(userAgent + key + password);
-  const cookie = md5(first.slice(7, 27));
-  return { "user-agent": userAgent, cookie: "auth=" + cookie };
+async function adminAuthHeaders(userAgent = "Prophet runtime test") {
+  const login = await mf.dispatchFetch("http://worker.test/login", {
+    method: "POST",
+    headers: { "user-agent": userAgent, "content-type": "application/x-www-form-urlencoded" },
+    body: "password=" + encodeURIComponent(adminPassword),
+    redirect: "manual",
+  });
+  assert.equal(login.status, 200, "test login must succeed before calling the authenticated admin API");
+  const setCookie = login.headers.get("set-cookie") || "";
+  const cookie = setCookie.split(";")[0];
+  assert.match(cookie, /^auth=.+/, "login must issue the admin auth cookie");
+  return { "user-agent": userAgent, cookie };
 }
 
 const until = async (fn, what, ms = 4000) => {
@@ -76,7 +80,7 @@ const vless = (port, cmd = 1) => Buffer.concat([Buffer.from([0]), uuidBytes, Buf
 
 
 test("authenticated Connection API reads, validates, saves and resets original core dial settings", async () => {
-  const headers = adminAuthHeaders();
+  const headers = await adminAuthHeaders();
   const url = "http://worker.test/admin/connection-config";
   let response = await mf.dispatchFetch(url, { headers, redirect: "manual" });
   assert.equal(response.status, 200);
