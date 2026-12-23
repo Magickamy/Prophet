@@ -63,6 +63,94 @@ async function openWs() {
 const vless = (port, cmd = 1) => Buffer.concat([Buffer.from([0]), uuidBytes, Buffer.from([0, cmd, port >> 8, port & 255, 1, 127, 0, 0, 1])]);
 
 
+async function adminAuthHeaders() {
+  const userAgent = "Prophet original-core runtime test";
+  const login = await mf.dispatchFetch("https://worker.test/login", {
+    method: "POST",
+    headers: { "user-agent": userAgent, "content-type": "application/x-www-form-urlencoded" },
+    body: "password=" + encodeURIComponent(uuid),
+  });
+  assert.equal(login.status, 200, "admin login must succeed over HTTPS");
+  const cookie = (login.headers.get("set-cookie") || "").split(";")[0];
+  assert.match(cookie, /^auth=.+/, "login must issue the auth cookie");
+  return { "user-agent": userAgent, cookie };
+}
+
+test("authenticated Connection and DNS APIs persist settings and rotate the public DoH path", async () => {
+  const headers = await adminAuthHeaders();
+  const connectionUrl = "https://worker.test/admin/connection-config";
+  let response = await mf.dispatchFetch(connectionUrl, { headers });
+  assert.equal(response.status, 200);
+  let data = await response.json();
+  assert.equal(data.tcpConcurrentDials, 2);
+  assert.equal(data.proxyConcurrentDials, 1);
+  assert.equal(data.preloadRaceDial, false);
+  assert.equal(data.override, false);
+
+  response = await mf.dispatchFetch(connectionUrl, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.equal(data.success, true);
+  assert.equal(data.tcpConcurrentDials, 3);
+  assert.equal(data.proxyConcurrentDials, 2);
+  assert.equal(data.preloadRaceDial, true);
+
+  response = await mf.dispatchFetch(connectionUrl, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ tcpConcurrentDials: 9, proxyConcurrentDials: 1, preloadRaceDial: false }),
+  });
+  assert.equal(response.status, 400, "out-of-range dial counts must be rejected");
+
+  response = await mf.dispatchFetch(connectionUrl, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ reset: true }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.equal(data.override, false);
+  assert.equal(data.tcpConcurrentDials, 2);
+
+  const dnsUrl = "https://worker.test/admin/dns-config";
+  response = await mf.dispatchFetch(dnsUrl, { headers });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.match(data.publicDohPath, /^[a-f0-9]{48}$/);
+  const firstPath = data.publicDohPath;
+
+  response = await mf.dispatchFetch(dnsUrl, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      forwarding: "1.1.1.1:53",
+      doh: "https://dns.google/dns-query",
+      dohUpstream: "https://cloudflare-dns.com/dns-query",
+    }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.equal(data.forwarding, "1.1.1.1:53");
+  assert.equal(data.doh, "https://dns.google/dns-query");
+
+  response = await mf.dispatchFetch("https://worker.test/" + firstPath, { method: "OPTIONS" });
+  assert.equal(response.status, 204, "random public DoH path must be active");
+
+  response = await mf.dispatchFetch(dnsUrl, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ rotatePublicPath: true }),
+  });
+  assert.equal(response.status, 200);
+  data = await response.json();
+  assert.match(data.publicDohPath, /^[a-f0-9]{48}$/);
+  assert.notEqual(data.publicDohPath, firstPath);
+});
+
 test("WebSocket upgrade returns 101 with and without runtime connection config in KV", async () => {
   (await openWs()).ws.close();
   await kv.put("runtime:connection-config", JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }));
