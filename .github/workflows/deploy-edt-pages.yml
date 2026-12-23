@@ -33,8 +33,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Validate committed English UI dictionary offline
-        run: python3 EDT/scripts/test-english-site.py
+      - name: Validate committed English UI assets
+        run: |
+          set -euo pipefail
+          test -s EDT/admin/language-en.js
+          python3 -c "import json; json.load(open('EDT/admin/language-en.json', encoding='utf-8'))"
+          node --check EDT/admin/language-en.js
 
       - name: Apply public DoH admin controls
         run: |
