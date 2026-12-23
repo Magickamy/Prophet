@@ -20,7 +20,7 @@ test('Worker exposes authenticated KV API for the original core controls', () =>
   for (const key of ['tcpConcurrentDials', 'proxyConcurrentDials', 'preloadRaceDial']) {
     assert.ok(worker.includes(key), 'missing Worker setting: ' + key);
   }
-  assert.match(worker, /tcpConcurrentDials must be an integer from 1 to 8/);
+  assert.match(worker, /Number\(body\[key\]\) < 1 \|\| Number\(body\[key\]\) > 8/);
   assert.match(worker, /preloadRaceDial must be boolean/);
   assert.match(worker, /拨号请求设置\.set\(request, 拨号运行时配置\)/);
 });
