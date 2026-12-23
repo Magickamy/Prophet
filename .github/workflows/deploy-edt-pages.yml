@@ -33,8 +33,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Build complete English UI dictionary
-        run: python3 EDT/scripts/build-english-site.py
+      - name: Validate committed English UI dictionary offline
+        run: python3 EDT/scripts/test-english-site.py
 
       - name: Apply public DoH admin controls
         run: |
@@ -51,6 +51,9 @@ jobs:
 
       - name: Test public DoH admin controls
         run: node --test EDT/scripts/test-admin-public-doh.mjs
+
+      - name: Test original-core Connection controls
+        run: node --test EDT/scripts/test-admin-connection-settings.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
