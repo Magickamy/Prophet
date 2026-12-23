@@ -67,6 +67,7 @@ jobs:
           node --test EDT/scripts/test-worker-runtime.mjs
       - name: Commit rollback preparation
         run: |
+          rm -rf node_modules
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m 'test: remove Mux-only runtime coverage after rollback'
