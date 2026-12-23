@@ -35,5 +35,5 @@ jobs:
         run: npm install --no-save --no-audit --no-fund miniflare@4.20260730.0
       - name: Worker syntax
         run: node --input-type=module --check < _worker.js
-      - name: Run the real Worker in workerd (upgrade, VLESS TCP, Mux.Cool, gRPC)
+      - name: Run the original-core Worker in workerd (upgrade, VLESS TCP, gRPC, admin APIs)
         run: node --test EDT/scripts/test-worker-runtime.mjs
