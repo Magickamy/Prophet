@@ -194,7 +194,7 @@ const_admin_apis = r'''
 const_admin_apis = const_admin_apis.replace("\\t", "");
 replace_once(
     "\t\t\t\t\tif (访问路径 === 'admin/log.json') {// 读取日志内容",
-    const_admin_apis + "\n\t\t\t\t\t\tconst 读取日志内容 = await env.KV.get('log.json') || '[]';\n\t\t\t\t\t\treturn new Response(读取日志内容, { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });\n\t\t\t\t\t} else if (区分大小写访问路径 === 'admin/getCloudflareUsage')",
+    const_admin_apis,
     "authenticated admin DNS and Connection APIs",
 )
 
