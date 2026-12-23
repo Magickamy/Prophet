@@ -19,6 +19,7 @@ jobs:
           node-version: 22
       - name: Revert latest upload batching and restore pre-Mux Worker with the PR64 config-scope fix
         run: |
+          if git log --format=%s | grep -q 'test: remove Mux-only runtime coverage after rollback'; then echo 'Rollback already prepared; skipping.'; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git revert --no-edit 30af9d50731b5fa5e41562eac33a8604d89772cf
