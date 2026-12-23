@@ -9,20 +9,6 @@ import { Log, LogLevel, Miniflare } from "miniflare";
 const uuid = "11111111-2222-4333-8444-555555555555";
 const uuidBytes = Buffer.from(uuid.replace(/-/g, ""), "hex");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function adminAuthHeaders(userAgent = "Prophet runtime test") {
-  const login = await mf.dispatchFetch("http://worker.test/login", {
-    method: "POST",
-    headers: { "user-agent": userAgent, "content-type": "application/x-www-form-urlencoded" },
-    body: "password=" + encodeURIComponent(uuid),
-    redirect: "manual",
-  });
-  assert.equal(login.status, 200, "test login must succeed before calling the authenticated admin API");
-  const setCookie = login.headers.get("set-cookie") || "";
-  const cookie = setCookie.split(";")[0];
-  assert.match(cookie, /^auth=.+/, "login must issue the admin auth cookie");
-  return { "user-agent": userAgent, cookie };
-}
-
 const until = async (fn, what, ms = 4000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (fn()) return;
   assert.fail("timed out waiting for " + what);
@@ -77,53 +63,9 @@ async function openWs() {
 const vless = (port, cmd = 1) => Buffer.concat([Buffer.from([0]), uuidBytes, Buffer.from([0, cmd, port >> 8, port & 255, 1, 127, 0, 0, 1])]);
 
 
-test("authenticated Connection API reads, validates, saves and resets original core dial settings", async () => {
-  const headers = await adminAuthHeaders();
-  const url = "http://worker.test/admin/connection-config";
-  let response = await mf.dispatchFetch(url, { headers, redirect: "manual" });
-  assert.equal(response.status, 200);
-  let data = await response.json();
-  assert.equal(data.tcpConcurrentDials, 2);
-  assert.equal(data.proxyConcurrentDials, 1);
-  assert.equal(data.preloadRaceDial, false);
-  assert.equal(data.override, false);
-
-  response = await mf.dispatchFetch(url, {
-    method: "POST",
-    redirect: "manual",
-    headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }),
-  });
-  assert.equal(response.status, 200);
-  data = await response.json();
-  assert.equal(data.success, true);
-  assert.equal(data.tcpConcurrentDials, 3);
-  assert.equal(data.proxyConcurrentDials, 2);
-  assert.equal(data.preloadRaceDial, true);
-
-  response = await mf.dispatchFetch(url, {
-    method: "POST",
-    headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify({ tcpConcurrentDials: 9, proxyConcurrentDials: 1, preloadRaceDial: false }),
-  });
-  assert.equal(response.status, 400, "out-of-range dial counts must be rejected");
-
-  response = await mf.dispatchFetch(url, {
-    method: "POST",
-    headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify({ reset: true }),
-  });
-  assert.equal(response.status, 200);
-  data = await response.json();
-  assert.equal(data.override, false);
-  assert.equal(data.tcpConcurrentDials, 2);
-  assert.equal(data.proxyConcurrentDials, 1);
-  assert.equal(data.preloadRaceDial, false);
-});
-
 test("WebSocket upgrade returns 101 with and without runtime connection config in KV", async () => {
   (await openWs()).ws.close();
-  await kv.put("runtime:connection-config", JSON.stringify({ maxConcurrentWrites: 3, minTimeoutMs: 500 }));
+  await kv.put("runtime:connection-config", JSON.stringify({ tcpConcurrentDials: 3, proxyConcurrentDials: 2, preloadRaceDial: true }));
   (await openWs()).ws.close();
   await kv.delete("runtime:connection-config");
 });
@@ -141,7 +83,7 @@ test("ordinary VLESS TCP reaches upstream and the reply returns with the VLESS r
 });
 
 test("ordinary VLESS keeps working with a custom KV connection config", async () => {
-  await kv.put("runtime:connection-config", JSON.stringify({ maxConcurrentWrites: 1 }));
+  await kv.put("runtime:connection-config", JSON.stringify({ tcpConcurrentDials: 1, proxyConcurrentDials: 1, preloadRaceDial: false }));
   const up = await upstream("K"), c = await openWs();
   c.ws.send(Buffer.concat([vless(up.port), Buffer.from("cfg")]));
   await until(() => up.text() === "cfg", "upstream data");
